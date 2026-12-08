@@ -53,8 +53,9 @@ python -m app.offline_check
 ## Подготовка заранее
 
 - при первом запуске `run.sh`/`run.bat` до старта сервера устанавливают Ollama
-  (если её нет), запускают её и скачивают модель `qwen2.5:7b-instruct`;
-  вручную — `python -m app.ollama_setup`;
+  (если её нет), запускают её, скачивают LLM `qwen2.5:7b-instruct` и ASR-модель
+  faster-whisper `small`; вручную — `python -m app.ollama_setup` и
+  `python -m app.asr_setup`;
 - скачать модель faster-whisper (первый запуск);
 - загрузить модель в Ollama (`ollama pull …`), если автозагрузка отключена;
 - проверить `/teacher/settings` — все компоненты должны быть «доступно»;

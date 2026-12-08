@@ -42,6 +42,10 @@ echo Проверяю/устанавливаю Ollama и модель
 python -m app.ollama_setup
 if errorlevel 1 echo Предупреждение: Ollama/модель не подготовлены, приложение запустится с fallback/mock.
 
+echo Проверяю модель распознавания речи
+python -m app.asr_setup
+if errorlevel 1 echo Предупреждение: ASR-модель не подготовлена, распознавание может не работать.
+
 echo Применяю миграции БД
 python -m alembic upgrade head
 if errorlevel 1 (

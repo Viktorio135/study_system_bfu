@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     allow_external_llm: bool = False
     prompt_version: str = "v1"
 
-    asr_provider: str = "mock"
+    asr_provider: str = "faster_whisper"
     asr_model: str = "small"
     asr_device: str = "cpu"
     asr_compute_type: str = "int8"

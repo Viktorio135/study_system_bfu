@@ -171,26 +171,30 @@ ASSISTANT_EMBEDDING_MODEL=intfloat/multilingual-e5-small
 
 ## LLM и предобработка
 
-По умолчанию `ASSISTANT_LLM_PROVIDER=ollama`: при запуске `run.sh`/`run.bat`
-до старта сервера выполняются шаги:
+По умолчанию `ASSISTANT_LLM_PROVIDER=ollama`, `ASSISTANT_ASR_PROVIDER=faster_whisper`.
+При запуске `run.sh`/`run.bat` до старта сервера выполняются шаги:
 
 1. установка Ollama при отсутствии (Homebrew / winget / официальный скрипт);
 2. запуск Ollama при необходимости;
-3. скачивание `qwen2.5:7b-instruct` (≈4,7 ГБ).
+3. скачивание `qwen2.5:7b-instruct` (≈4,7 ГБ);
+4. скачивание ASR-модели faster-whisper `small` (≈500 МБ).
 
 Нужен интернет один раз и права на установку. Прогресс отображается в
-терминале, затем в `/teacher/settings`. Отключить автоустановку:
+терминале, затем в `/teacher/settings`. Отключить автоустановку LLM:
 `ASSISTANT_LLM_AUTO_INSTALL=false`.
 
-Ручная проверка/скачивание без запуска сервера:
+Ручная подготовка без запуска сервера:
 
 ```bash
 python -m app.ollama_setup
+python -m app.asr_setup
 ```
 
 При ошибках `EOF`/`connection reset`/`timeout` проверьте сеть, VPN и прокси;
-скрипт повторяет загрузку до 3 раз. Если 7B-модель не скачивается, можно
-выбрать меньшую (`qwen2.5:3b-instruct`) в `/teacher/settings`.
+загрузка LLM повторяется до 3 раз. Если 7B-модель не скачивается, можно
+выбрать меньшую (`qwen2.5:3b-instruct`) в `/teacher/settings`. Если Hugging
+Face недоступен, перенесите кэш `~/.cache/huggingface/hub/models--Systran--faster-whisper-small`
+с другой машины или используйте зеркало `HF_ENDPOINT`.
 
 Для полностью детерминированного режима без модели:
 
