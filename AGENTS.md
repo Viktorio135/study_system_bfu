@@ -76,6 +76,10 @@ RUN_E2E=1 pytest -m e2e
   накладывает `storage/settings.json`.
 - Ollama по умолчанию; при `python -m app` `ollama_bootstrap` проверяет/
   запускает Ollama и скачивает модель с прогрессом.
+- `run.sh`/`run.bat` вызывают `python -m app.ollama_setup`: при отсутствии
+  Ollama ставят её (Homebrew / winget / официальный скрипт), запускают и
+  скачивают модель. Фоновая подготовка в сервере **не устанавливает** Ollama —
+  только проверяет/запускает.
 - Base URL Ollama нормализуется (убираются `/api/tags`, `/api/chat`, `/api`).
 - Внешние LLM блокируются в `defense`, `preprocessing` разрешает только при
   `allow_external_llm=true` и не для `local_only`.

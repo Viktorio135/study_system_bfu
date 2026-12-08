@@ -38,9 +38,9 @@ if not exist ".env" (
     echo Создан .env из .env.example
 )
 
-echo Проверяю модель Ollama
+echo Проверяю/устанавливаю Ollama и модель
 python -m app.ollama_setup
-if errorlevel 1 echo Предупреждение: модель Ollama не подготовлена, приложение запустится с fallback/mock.
+if errorlevel 1 echo Предупреждение: Ollama/модель не подготовлены, приложение запустится с fallback/mock.
 
 echo Применяю миграции БД
 python -m alembic upgrade head

@@ -54,3 +54,25 @@ def test_bootstrap_reports_error_when_ollama_unreachable_and_start_disabled(
     state = bootstrap.get_bootstrap_state()
     assert state["status"] == "error"
     assert "Ollama не запущена" in state["detail"]
+
+
+def test_ensure_model_does_not_install_without_permission(monkeypatch):
+    monkeypatch.setattr(bootstrap, "_fetch_models", lambda url: None)
+    monkeypatch.setattr(bootstrap, "_find_ollama_binary", lambda: None)
+    monkeypatch.setattr(bootstrap, "_start_ollama", lambda: False)
+    monkeypatch.setattr(
+        bootstrap,
+        "_install_ollama",
+        lambda settings: (_ for _ in ()).throw(
+            AssertionError("автоустановка не должна вызываться")
+        ),
+    )
+
+    settings = Settings(
+        llm_provider="ollama",
+        llm_auto_start=True,
+        llm_auto_install=True,
+    )
+    state = bootstrap.ensure_model(settings, allow_install=False)
+
+    assert state["status"] == "error"

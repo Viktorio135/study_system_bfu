@@ -50,9 +50,9 @@ if [ ! -f ".env" ]; then
   echo "Создан .env из .env.example"
 fi
 
-echo "Проверяю модель Ollama"
+echo "Проверяю/устанавливаю Ollama и модель"
 if ! python -m app.ollama_setup; then
-  echo "Предупреждение: модель Ollama не подготовлена. Приложение запустится с fallback/mock." >&2
+  echo "Предупреждение: Ollama/модель не подготовлены. Приложение запустится с fallback/mock." >&2
 fi
 
 echo "Применяю миграции БД"

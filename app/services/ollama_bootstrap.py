@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import platform
 import shutil
 import subprocess
 import threading
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 
@@ -82,8 +85,127 @@ def _fetch_models(base_url: str) -> list[str] | None:
     ]
 
 
+def _find_ollama_binary() -> str | None:
+    found = shutil.which("ollama")
+    if found:
+        return found
+
+    candidates = [
+        Path("/opt/homebrew/bin/ollama"),
+        Path("/usr/local/bin/ollama"),
+        Path("/Applications/Ollama.app/Contents/Resources/ollama"),
+        Path.home()
+        / "Applications"
+        / "Ollama.app"
+        / "Contents"
+        / "Resources"
+        / "ollama",
+    ]
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        candidates.append(
+            Path(local_app_data) / "Programs" / "Ollama" / "ollama.exe"
+        )
+
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def _install_ollama(settings: Settings) -> bool:
+    system = platform.system().lower()
+    model = settings.llm_model
+
+    if system == "darwin":
+        brew = shutil.which("brew")
+        if brew is None:
+            _set_state(
+                "error",
+                "Homebrew не найден. Установите Homebrew или Ollama с ollama.com.",
+                model=model,
+            )
+            return False
+        command = [brew, "install", "ollama"]
+        detail = "устанавливаю Ollama через Homebrew"
+    elif system == "linux":
+        curl = shutil.which("curl")
+        if curl is None:
+            _set_state(
+                "error",
+                "curl не найден. Установите Ollama с ollama.com.",
+                model=model,
+            )
+            return False
+        command = [
+            "sh",
+            "-c",
+            "curl -fsSL https://ollama.com/install.sh | sh",
+        ]
+        detail = "устанавливаю Ollama официальным скриптом"
+    elif system == "windows":
+        winget = shutil.which("winget")
+        if winget is None:
+            _set_state(
+                "error",
+                "winget не найден. Установите Ollama с ollama.com.",
+                model=model,
+            )
+            return False
+        command = [
+            winget,
+            "install",
+            "--id",
+            "Ollama.Ollama",
+            "-e",
+            "--accept-source-agreements",
+            "--accept-package-agreements",
+        ]
+        detail = "устанавливаю Ollama через winget"
+    else:
+        _set_state(
+            "error",
+            f"Автоустановка Ollama не поддержана на {platform.system()}.",
+            model=model,
+        )
+        return False
+
+    _set_state("installing", detail, model=model)
+
+    try:
+        result = subprocess.run(command, timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _set_state(
+            "error",
+            f"не удалось установить Ollama: {exc}",
+            model=model,
+        )
+        return False
+
+    if result.returncode != 0:
+        _set_state(
+            "error",
+            "установка Ollama завершилась ошибкой (код "
+            f"{result.returncode}). Установите её вручную.",
+            model=model,
+        )
+        return False
+
+    if _find_ollama_binary() is None:
+        _set_state(
+            "error",
+            "Ollama установлена, но команда ollama не найдена в PATH. "
+            "Перезапустите терминал или укажите путь вручную.",
+            model=model,
+        )
+        return False
+
+    return True
+
+
 def _start_ollama() -> bool:
-    binary = shutil.which("ollama")
+    binary = _find_ollama_binary()
     if binary is None:
         return False
 
@@ -168,7 +290,11 @@ def _pull_model(base_url: str, model: str, progress=None) -> None:
     _notify(progress)
 
 
-def ensure_model(settings: Settings, progress=None) -> dict:
+def ensure_model(
+    settings: Settings,
+    progress=None,
+    allow_install: bool = False,
+) -> dict:
     base_url = normalize_ollama_base_url(settings.llm_base_url)
     model = settings.llm_model.strip()
 
@@ -180,6 +306,19 @@ def ensure_model(settings: Settings, progress=None) -> dict:
     _notify(progress)
 
     names = _fetch_models(base_url)
+
+    if (
+        names is None
+        and allow_install
+        and settings.llm_auto_install
+        and _find_ollama_binary() is None
+    ):
+        if not _install_ollama(settings):
+            _notify(progress)
+            return get_bootstrap_state()
+        _notify(progress)
+        names = _fetch_models(base_url)
+
     if names is None:
         if not settings.llm_auto_start:
             _set_state(
@@ -199,7 +338,8 @@ def ensure_model(settings: Settings, progress=None) -> dict:
         if not _start_ollama():
             _set_state(
                 "error",
-                "ollama не найдена в PATH. Установите Ollama с ollama.com.",
+                "ollama не найдена. Установите Ollama (ollama.com) "
+                "или запустите run.sh для автоустановки.",
                 model=model,
             )
             _notify(progress)
@@ -235,7 +375,7 @@ def ensure_model(settings: Settings, progress=None) -> dict:
 
 def _bootstrap(settings: Settings) -> None:
     try:
-        ensure_model(settings)
+        ensure_model(settings, allow_install=False)
     except Exception as exc:
         logger.exception("Ошибка подготовки модели Ollama")
         _set_state("error", f"ошибка подготовки Ollama: {exc}")

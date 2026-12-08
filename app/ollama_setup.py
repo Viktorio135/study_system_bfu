@@ -9,6 +9,7 @@ from app.services.ollama_bootstrap import ensure_model
 STATUS_LABELS = {
     "checking": "проверка Ollama",
     "starting": "запуск Ollama",
+    "installing": "установка Ollama",
     "pulling": "скачивание модели",
     "ready": "готово",
     "error": "ошибка",
@@ -27,7 +28,6 @@ def main() -> int:
     if not settings.llm_auto_pull and not settings.llm_auto_start:
         print("Автоподготовка Ollama отключена в настройках.")
         return 0
-
     print(f"Проверяю модель Ollama: {settings.llm_model}")
 
     state = {"last_status": None, "last_percent": -1}
@@ -55,7 +55,7 @@ def main() -> int:
             print(f"\n{label}: {detail}")
             state["last_status"] = status
 
-    result = ensure_model(settings, progress=progress)
+    result = ensure_model(settings, progress=progress, allow_install=True)
     print()
 
     status = result.get("status")

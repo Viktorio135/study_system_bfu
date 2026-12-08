@@ -23,6 +23,7 @@ class SettingsUpdate(BaseModel):
     llm_max_retries: int | None = Field(default=None, ge=0, le=5)
     llm_auto_pull: bool | None = None
     llm_auto_start: bool | None = None
+    llm_auto_install: bool | None = None
     allow_external_llm: bool | None = None
     prompt_version: str | None = Field(default=None, max_length=50)
 

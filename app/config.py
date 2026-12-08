@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_auto_pull: bool = True
     llm_auto_start: bool = True
+    llm_auto_install: bool = True
     allow_external_llm: bool = False
     prompt_version: str = "v1"
 

@@ -27,6 +27,7 @@ MUTABLE_FIELDS = {
     "llm_max_retries",
     "llm_auto_pull",
     "llm_auto_start",
+    "llm_auto_install",
     "allow_external_llm",
     "prompt_version",
     "embedding_provider",

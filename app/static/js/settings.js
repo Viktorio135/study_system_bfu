@@ -16,6 +16,7 @@
     "llm_max_retries",
     "llm_auto_pull",
     "llm_auto_start",
+    "llm_auto_install",
     "allow_external_llm",
     "prompt_version",
     "embedding_provider",
@@ -192,6 +193,7 @@
   const BOOTSTRAP_LABELS = {
     checking: "проверка Ollama",
     starting: "запуск Ollama",
+    installing: "установка Ollama",
     pulling: "скачивание модели",
     ready: "модель готова",
     error: "ошибка загрузки модели",
