@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Проверка аудио · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>Проверка аудио</h1>
+    <p class="lead">
+      Запись с микрофона, локальное распознавание речи и браузерный синтез.
+      Здесь можно проверить оборудование до проведения защиты.
+    </p>
+  </div>
+</section>
+
+<section class="grid-2">
+  <section class="panel">
+    <h2>Распознавание речи</h2>
+    <p class="muted">
+      Нажмите «Начать запись», произнесите фразу, затем остановите запись
+      и нажмите «Распознать».
+    </p>
+    <p class="muted" id="asr-provider-note"></p>
+
+    <div class="form-actions">
+      <button class="button button--primary" type="button" id="record-button">Начать запись</button>
+      <button class="button button--ghost" type="button" id="transcribe-button" disabled>Распознать</button>
+    </div>
+
+    <p class="form-error" id="record-error" hidden></p>
+    <p class="form-ok" id="record-ok" hidden></p>
+
+    <audio id="recording-playback" controls hidden></audio>
+
+    <label class="audio-result-label">Распознанный текст
+      <textarea class="input" id="asr-text" rows="3" readonly
+                placeholder="Здесь появится распознанный текст"></textarea>
+    </label>
+  </section>
+
+  <section class="panel">
+    <h2>Синтез речи</h2>
+    <p class="muted">
+      Браузерный <code>speechSynthesis</code> работает локально при наличии
+      установленного русского голоса.
+    </p>
+
+    <label class="audio-result-label">Текст для озвучивания
+      <textarea class="input" id="tts-text" rows="4" maxlength="2000">Здравствуйте! Назовите фамилию, имя, отчество, учебную группу и номер лабораторной работы.</textarea>
+    </label>
+
+    <div class="form-actions">
+      <button class="button button--ghost" type="button" id="speak-button">Озвучить</button>
+    </div>
+
+    <p class="form-error" id="tts-error" hidden></p>
+  </section>
+</section>
+
+<p class="hint hint--left">
+  Серверный синтез (Piper) настраивается в <code>.env</code>; по умолчанию используется
+  браузер. Для конвертации WebM/Opus в WAV нужен установленный <code>ffmpeg</code>.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/recorder.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/audio.js') }}" defer></script>
+{% endblock %}

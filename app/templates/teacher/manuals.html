@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Методические пособия · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>Методические пособия</h1>
+    <p class="lead">
+      Загрузка PDF/DOCX/TXT, извлечение текста, разбиение на чанки и привязка
+      к лабораторным работам.
+    </p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Загрузить методичку</h2>
+  <form id="upload-form" class="upload-form" novalidate>
+    <div class="form-grid">
+      <label>Название (необязательно)
+        <input class="input" name="title" maxlength="200" autocomplete="off">
+      </label>
+      <label>Привязать к лабораторной
+        <select class="input" id="upload-lab">
+          <option value="">Без привязки</option>
+        </select>
+      </label>
+      <label>Файл PDF, DOCX или TXT
+        <input class="input" type="file" id="manual-file" accept=".pdf,.docx,.txt" required>
+      </label>
+      <label class="checkbox checkbox--field">
+        <input type="checkbox" id="upload-local-only">
+        Только локальная предобработка (без внешних LLM)
+      </label>
+    </div>
+    <p class="form-error" id="upload-error" hidden></p>
+    <p class="form-ok" id="upload-ok" hidden></p>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">Загрузить и обработать</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel toolbar">
+  <input class="input toolbar-search" type="search" id="manual-search" placeholder="Поиск по названию">
+  <select class="input" id="lab-filter">
+    <option value="">Все лабораторные</option>
+  </select>
+  <span class="muted" id="manuals-count"></span>
+</section>
+
+<section class="panel panel--table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Название</th>
+        <th>Формат</th>
+        <th>Статус</th>
+        <th>Чанки</th>
+        <th>Лабораторные</th>
+        <th class="cell-actions"></th>
+      </tr>
+    </thead>
+    <tbody id="manuals-body"></tbody>
+  </table>
+  <p class="empty" id="manuals-empty" hidden>Методички не загружены.</p>
+</section>
+
+<section class="panel" id="manual-panel" hidden>
+  <div class="panel-head">
+    <div>
+      <h2 id="manual-title"></h2>
+      <p class="muted" id="manual-subtitle"></p>
+    </div>
+    <div class="page-actions">
+      <select class="input" id="attach-lab">
+        <option value="">Выберите лабораторную</option>
+      </select>
+      <button class="button button--ghost" type="button" id="attach-button">Прикрепить</button>
+    </div>
+  </div>
+
+  <div class="labs-row" id="manual-labs"></div>
+
+  <p class="form-error" id="manual-error" hidden></p>
+  <p class="form-ok" id="manual-ok" hidden></p>
+
+  <div class="chunk-list" id="chunks"></div>
+  <p class="empty" id="chunks-empty" hidden>Чанки не найдены.</p>
+  <p class="hint hint--left" id="chunks-note" hidden></p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/manuals.js') }}" defer></script>
+{% endblock %}

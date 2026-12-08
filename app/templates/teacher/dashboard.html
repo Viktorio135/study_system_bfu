@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Кабинет преподавателя · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">Режим преподавателя</p>
+    <h1>Кабинет преподавателя</h1>
+    <p class="lead">Подготовка данных, предобработка методичек и контроль результатов защит.</p>
+  </div>
+  <a class="button button--ghost" href="/student">Перейти в режим студента</a>
+</section>
+
+<section class="tile-grid">
+  <article class="tile">
+    <h2>Студенты</h2>
+    <p>Импорт CSV/XLSX, поиск, редактирование, экспорт.</p>
+    <a class="tile-link" href="/teacher/students">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>Лабораторные работы</h2>
+    <p>Номер, название, число вопросов и лимит уточнений.</p>
+    <a class="tile-link" href="/teacher/labs">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>Методические пособия</h2>
+    <p>Загрузка PDF/DOCX/TXT, извлечение текста и чанки.</p>
+    <a class="tile-link" href="/teacher/manuals">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>Вопросы и RAG</h2>
+    <p>Генерация вопросов, эталонов и критериев, правка и поиск по методичке.</p>
+    <a class="tile-link" href="/teacher/labs">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>История защит</h2>
+    <p>Попытки, протоколы, аудио и динамика оценок.</p>
+    <a class="tile-link" href="/teacher/attempts">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>Настройки системы</h2>
+    <p>Модели, пути и параметры локальных сервисов.</p>
+    <a class="tile-link" href="/teacher/settings">Открыть →</a>
+  </article>
+  <article class="tile">
+    <h2>Проверка аудио</h2>
+    <p>Микрофон, распознавание речи и браузерный синтез.</p>
+    <a class="tile-link" href="/teacher/audio">Открыть →</a>
+  </article>
+</section>
+{% endblock %}

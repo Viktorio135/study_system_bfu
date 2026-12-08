@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Настройки системы · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>Настройки системы</h1>
+    <p class="lead">
+      Провайдеры моделей, параметры распознавания и синтеза, пути к утилитам.
+    </p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Параметры окружения</h2>
+  <div class="settings-info" id="settings-info"></div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Состояние компонентов</h2>
+      <p class="muted">Проверка доступности локальных сервисов и моделей.</p>
+    </div>
+    <button class="button button--ghost" type="button" id="check-status">Проверить</button>
+  </div>
+  <div class="status-list" id="status-list"></div>
+  <div class="notice" id="bootstrap-status" hidden></div>
+  <p class="muted" id="versions-line"></p>
+</section>
+
+<form id="settings-form" novalidate>
+  <section class="panel">
+    <h2>Распознавание речи (ASR)</h2>
+    <div class="form-grid">
+      <label>Провайдер
+        <select class="input" id="asr_provider">
+          <option value="mock">mock</option>
+          <option value="faster_whisper">faster_whisper</option>
+        </select>
+      </label>
+      <label>Модель
+        <input class="input" id="asr_model" maxlength="200" autocomplete="off">
+      </label>
+      <label>Устройство
+        <input class="input" id="asr_device" maxlength="50" autocomplete="off">
+      </label>
+      <label>Compute type
+        <input class="input" id="asr_compute_type" maxlength="50" autocomplete="off">
+      </label>
+      <label>Язык
+        <input class="input" id="asr_language" maxlength="10" autocomplete="off">
+      </label>
+      <label class="span-2">Текст mock-распознавания
+        <textarea class="input" id="asr_mock_text" rows="2" maxlength="2000"></textarea>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Языковая модель (LLM)</h2>
+    <div class="form-grid">
+      <label>Провайдер
+        <select class="input" id="llm_provider">
+          <option value="mock">mock</option>
+          <option value="ollama">ollama</option>
+          <option value="external">external</option>
+        </select>
+      </label>
+      <label>Модель
+        <input class="input" id="llm_model" maxlength="200" autocomplete="off">
+      </label>
+      <label>Base URL
+        <input class="input" id="llm_base_url" maxlength="500" autocomplete="off">
+      </label>
+      <label>Таймаут, секунд
+        <input class="input" type="number" id="llm_timeout" min="1" max="600" step="1">
+      </label>
+      <label>Температура
+        <input class="input" type="number" id="llm_temperature" min="0" max="2" step="0.1">
+      </label>
+      <label>Повторных попыток
+        <input class="input" type="number" id="llm_max_retries" min="0" max="5" step="1">
+      </label>
+      <label>Версия промптов
+        <input class="input" id="prompt_version" maxlength="50" autocomplete="off">
+      </label>
+      <label class="checkbox checkbox--field">
+        <input type="checkbox" id="llm_auto_pull">
+        скачивать модель Ollama автоматически
+      </label>
+      <label class="checkbox checkbox--field">
+        <input type="checkbox" id="llm_auto_start">
+        запускать Ollama автоматически при необходимости
+      </label>
+      <label class="checkbox checkbox--field">
+        <input type="checkbox" id="allow_external_llm">
+        разрешить внешнюю LLM только для предобработки
+      </label>
+    </div>
+    <p class="hint hint--left">
+      API-ключ внешней LLM задаётся только в <code>.env</code>
+      (<code>ASSISTANT_LLM_API_KEY</code>) и не хранится в настройках интерфейса.
+      Base URL для Ollama указывается без <code>/api</code> — например
+      <code>127.0.0.1:11434</code>.
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>Эмбеддинги и RAG</h2>
+    <div class="form-grid">
+      <label>Провайдер
+        <select class="input" id="embedding_provider">
+          <option value="hashing">hashing</option>
+          <option value="sentence_transformers">sentence_transformers</option>
+        </select>
+      </label>
+      <label>Модель
+        <input class="input" id="embedding_model" maxlength="300" autocomplete="off">
+      </label>
+      <label>Размерность hashing
+        <input class="input" type="number" id="embedding_dim" min="64" max="4096" step="1">
+      </label>
+    </div>
+    <p class="hint hint--left">
+      После смены провайдера или модели перестройте индекс в разделе «Лабораторные работы».
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>Синтез речи (TTS)</h2>
+    <div class="form-grid">
+      <label>Провайдер
+        <select class="input" id="tts_provider">
+          <option value="browser">browser</option>
+          <option value="piper">piper</option>
+        </select>
+      </label>
+      <label>Бинарник Piper
+        <input class="input" id="piper_binary" maxlength="500" autocomplete="off">
+      </label>
+      <label class="span-2">Путь к голосовой модели
+        <input class="input" id="piper_model_path" maxlength="1000" autocomplete="off">
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Файлы и TLS</h2>
+    <div class="form-grid">
+      <label>ffmpeg
+        <input class="input" id="ffmpeg_binary" maxlength="500" autocomplete="off">
+      </label>
+      <label>CA-бандл (необязательно)
+        <input class="input" id="ssl_cert_file" maxlength="1000" autocomplete="off">
+      </label>
+    </div>
+  </section>
+
+  <p class="form-error" id="settings-error" hidden></p>
+  <p class="form-ok" id="settings-ok" hidden></p>
+
+  <div class="form-actions">
+    <button class="button button--primary" type="submit">Сохранить настройки</button>
+    <button class="button button--ghost" type="button" id="reset-settings">Сбросить всё</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/settings.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Студенты · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>Студенты</h1>
+    <p class="lead">
+      Список для идентификации на защите. Импорт из CSV/XLSX, поиск по ФИО,
+      редактирование и экспорт.
+    </p>
+  </div>
+  <div class="page-actions">
+    <button class="button button--ghost" type="button" id="export-csv">Экспорт CSV</button>
+    <button class="button button--ghost" type="button" id="export-xlsx">Экспорт XLSX</button>
+    <button class="button button--primary" type="button" id="add-student">Добавить студента</button>
+  </div>
+</section>
+
+<section class="panel" id="form-panel" hidden>
+  <h2 id="form-title">Новый студент</h2>
+  <form id="student-form" novalidate>
+    <input type="hidden" id="student-id" value="">
+    <div class="form-grid">
+      <label>Фамилия
+        <input class="input" name="last_name" maxlength="100" required autocomplete="off">
+      </label>
+      <label>Имя
+        <input class="input" name="first_name" maxlength="100" required autocomplete="off">
+      </label>
+      <label>Отчество
+        <input class="input" name="middle_name" maxlength="100" required autocomplete="off">
+      </label>
+      <label>Учебная группа
+        <input class="input" name="group_name" maxlength="50" required autocomplete="off">
+      </label>
+    </div>
+    <p class="form-error" id="form-error" hidden></p>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">Сохранить</button>
+      <button class="button button--ghost" type="button" id="cancel-form">Отмена</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel toolbar">
+  <input class="input toolbar-search" type="search" id="search" placeholder="Поиск по ФИО">
+  <select class="input" id="group-filter">
+    <option value="">Все группы</option>
+  </select>
+  <label class="file-input">
+    <input type="file" id="import-file" accept=".csv,.xlsx">
+    <span class="button button--ghost">Импорт CSV/XLSX</span>
+  </label>
+  <span class="muted" id="students-count"></span>
+</section>
+
+<section class="panel" id="import-report" hidden>
+  <h2>Результат импорта</h2>
+  <p class="import-summary" id="import-summary"></p>
+  <ul class="error-list" id="import-errors"></ul>
+</section>
+
+<section class="panel panel--table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>ФИО</th>
+        <th>Группа</th>
+        <th class="cell-actions"></th>
+      </tr>
+    </thead>
+    <tbody id="students-body"></tbody>
+  </table>
+  <p class="empty" id="students-empty" hidden>Студенты не найдены.</p>
+</section>
+
+<p class="hint hint--left">
+  Поддерживаются CSV (UTF-8 или Windows-1251) и XLSX. Колонки: Фамилия, Имя, Отчество, Группа.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/students.js') }}" defer></script>
+{% endblock %}

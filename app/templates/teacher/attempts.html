@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}История защит · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>История защит</h1>
+    <p class="lead">
+      Результаты попыток, обоснования оценок, аудио, протоколы и ручная корректировка.
+    </p>
+  </div>
+</section>
+
+<section class="stats-row" id="stats-cards"></section>
+
+<section class="panel panel--table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Лабораторная</th>
+        <th>Попыток</th>
+        <th>Завершено</th>
+        <th>Средний балл</th>
+        <th>Последняя попытка</th>
+      </tr>
+    </thead>
+    <tbody id="lab-stats-body"></tbody>
+  </table>
+</section>
+
+<section class="panel toolbar">
+  <input class="input toolbar-search" type="search" id="attempt-search" placeholder="Поиск по ФИО">
+  <select class="input" id="filter-student">
+    <option value="">Все студенты</option>
+  </select>
+  <select class="input" id="filter-group">
+    <option value="">Все группы</option>
+  </select>
+  <select class="input" id="filter-lab">
+    <option value="">Все лабораторные</option>
+  </select>
+  <select class="input" id="filter-status">
+    <option value="">Все статусы</option>
+    <option value="completed">Завершены</option>
+    <option value="in_progress">Идут</option>
+    <option value="failed">Прерваны</option>
+  </select>
+  <label class="checkbox">
+    <input type="checkbox" id="filter-review">
+    требуют проверки
+  </label>
+  <select class="input" id="filter-sort">
+    <option value="date_desc">Сначала новые</option>
+    <option value="date_asc">Сначала старые</option>
+    <option value="grade_desc">Оценка ↓</option>
+    <option value="grade_asc">Оценка ↑</option>
+  </select>
+  <span class="muted" id="attempts-count"></span>
+</section>
+
+<section class="panel" id="dynamics-panel" hidden>
+  <div class="panel-head">
+    <div>
+      <h2>Динамика оценок</h2>
+      <p class="muted" id="dynamics-subtitle"></p>
+    </div>
+  </div>
+  <div class="dynamics-chart" id="dynamics-chart"></div>
+  <p class="empty" id="dynamics-empty" hidden>Нет завершённых попыток для выбранного студента.</p>
+</section>
+
+<p class="form-error" id="attempts-error" hidden></p>
+
+<section class="panel panel--table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Студент</th>
+        <th>Группа</th>
+        <th>Лабораторная</th>
+        <th>Попытка</th>
+        <th>Начата</th>
+        <th>Оценка</th>
+        <th>Метки</th>
+        <th class="cell-actions"></th>
+      </tr>
+    </thead>
+    <tbody id="attempts-body"></tbody>
+  </table>
+  <p class="empty" id="attempts-empty" hidden>Завершённых попыток пока нет.</p>
+</section>
+
+<section class="panel" id="attempt-panel" hidden>
+  <div class="panel-head">
+    <div>
+      <h2 id="attempt-title"></h2>
+      <p class="muted" id="attempt-subtitle"></p>
+    </div>
+    <div class="page-actions" id="attempt-badges"></div>
+  </div>
+
+  <p class="muted" id="attempt-justification"></p>
+
+  <div class="attempt-media" id="attempt-media"></div>
+
+  <div class="answer-review-list" id="attempt-answers"></div>
+
+  <form id="correction-form" class="correction-form" hidden>
+    <h2>Корректировка оценки</h2>
+    <div class="form-grid">
+      <label>Итоговая оценка
+        <select class="input" id="correction-grade">
+          <option value="5">5 — отлично</option>
+          <option value="4">4 — хорошо</option>
+          <option value="3">3 — удовлетворительно</option>
+          <option value="2">2 — неудовлетворительно</option>
+        </select>
+      </label>
+      <label>Комментарий (необязательно)
+        <input class="input" id="correction-comment" maxlength="4000" autocomplete="off">
+      </label>
+    </div>
+    <p class="form-error" id="correction-error" hidden></p>
+    <p class="form-ok" id="correction-ok" hidden></p>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">Сохранить оценку</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/attempts.js') }}" defer></script>
+{% endblock %}

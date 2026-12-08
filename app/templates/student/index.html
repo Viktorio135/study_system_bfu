@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Защита лабораторной · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="student-shell">
+  <div class="student-card student-flow" id="screen-welcome">
+    <p class="eyebrow">Режим студента</p>
+    <h1>Защита лабораторной работы</h1>
+    <p class="lead">
+      Нажмите «Начать защиту» и назовите фамилию, имя, отчество, учебную группу
+      и номер лабораторной работы.
+    </p>
+
+    <div class="notice notice--inline">
+      <strong>Запись аудио.</strong>
+      <span>
+        Весь диалог защиты записывается. Аудио и распознанный текст сохраняются
+        в протоколе попытки на этом компьютере.
+      </span>
+    </div>
+
+    <label class="checkbox">
+      <input type="checkbox" id="consent">
+      Я согласен(а) на запись аудио и обработку ответа
+    </label>
+
+    <button class="button button--primary button--wide" type="button" id="start-button" disabled>
+      Начать защиту
+    </button>
+  </div>
+
+  <div class="student-card student-flow" id="screen-record" hidden>
+    <p class="eyebrow">Идентификация</p>
+    <h1>Назовите данные</h1>
+    <p class="lead">
+      Фамилия, имя, отчество. Учебная группа. Номер лабораторной работы.
+    </p>
+
+    <div class="record-state">
+      <span class="record-dot" aria-hidden="true"></span>
+      <span id="record-state-text">Идёт запись…</span>
+    </div>
+
+    <div class="form-actions">
+      <button class="button button--primary" type="button" id="record-toggle">
+        Остановить и распознать
+      </button>
+      <button class="button button--ghost" type="button" id="record-cancel">Отмена</button>
+    </div>
+
+    <p class="form-error" id="record-error" hidden></p>
+    <p class="form-ok" id="record-ok" hidden></p>
+
+    <button class="link-button" type="button" id="manual-toggle">
+      Не распознаётся? Ввести текстом
+    </button>
+
+    <div id="manual-box" hidden>
+      <textarea class="input" id="manual-text" rows="2" maxlength="2000"
+                placeholder="Иванов Иван Иванович, группа ИУ7-11Б, лабораторная работа 1"></textarea>
+      <div class="form-actions">
+        <button class="button button--ghost" type="button" id="manual-submit">Распознать текст</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="student-card student-flow" id="screen-result" hidden>
+    <p class="eyebrow">Проверка данных</p>
+    <h1>Всё верно?</h1>
+    <p class="muted" id="recognized-text"></p>
+
+    <div class="identity-grid">
+      <div class="identity-item">
+        <span class="muted">Студент</span>
+        <strong id="student-value">—</strong>
+      </div>
+      <div class="identity-item">
+        <span class="muted">Группа</span>
+        <strong id="group-value">—</strong>
+      </div>
+      <div class="identity-item">
+        <span class="muted">Лабораторная</span>
+        <strong id="lab-value">—</strong>
+      </div>
+    </div>
+
+    <ul class="error-list" id="issues-list"></ul>
+    <p class="form-error" id="result-error" hidden></p>
+
+    <div class="form-actions">
+      <button class="button button--primary" type="button" id="confirm-button" disabled>
+        Подтвердить и продолжить
+      </button>
+      <button class="button button--ghost" type="button" id="retry-button">Повторить</button>
+    </div>
+
+    <p class="hint" id="confidence-note"></p>
+  </div>
+
+  <div class="student-card student-flow" id="screen-defense" hidden>
+    <p class="eyebrow">Защита лабораторной</p>
+
+    <div class="defense-top">
+      <span class="chip" id="defense-progress"></span>
+      <span class="chip chip--local" id="defense-stage"></span>
+    </div>
+
+    <h1 id="defense-question"></h1>
+    <p class="muted" id="defense-hint"></p>
+
+    <div class="form-actions">
+      <button class="button button--ghost" type="button" id="speak-question">Озвучить вопрос</button>
+      <button class="button button--primary" type="button" id="answer-toggle">Ответить</button>
+    </div>
+
+    <p class="form-error" id="defense-error" hidden></p>
+    <p class="form-ok" id="defense-ok" hidden></p>
+
+    <button class="link-button" type="button" id="answer-manual-toggle">
+      Ввести ответ текстом
+    </button>
+
+    <div id="answer-manual-box" hidden>
+      <textarea class="input" id="answer-manual-text" rows="3" maxlength="5000"
+                placeholder="Введите ответ на вопрос"></textarea>
+      <div class="form-actions">
+        <button class="button button--ghost" type="button" id="answer-manual-submit">Отправить ответ</button>
+      </div>
+    </div>
+
+    <button class="link-button link-button--danger" type="button" id="abort-defense">
+      Прервать защиту
+    </button>
+  </div>
+
+  <div class="student-card student-flow" id="screen-final" hidden>
+    <p class="eyebrow">Защита завершена</p>
+    <h1 id="final-grade"></h1>
+    <p class="lead" id="final-justification"></p>
+    <button class="button button--primary button--wide" type="button" id="defense-finish">
+      Вернуться в начало
+    </button>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/recorder.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/student.js') }}" defer></script>
+{% endblock %}

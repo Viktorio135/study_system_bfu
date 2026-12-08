@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Главная · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Локальный режим · без внешних сервисов на этапе защиты</p>
+  <h1>Устная защита лабораторных<br>с ИИ-ассистентом</h1>
+  <p class="lead">
+    Идентификация студента по голосу, вопросы по методичке, распознавание ответов,
+    уточнения, оценка с обоснованием и протокол — всё на этом компьютере.
+  </p>
+</section>
+
+<section class="role-grid">
+  <a class="role-card" href="/teacher">
+    <span class="role-icon" aria-hidden="true">01</span>
+    <h2>Преподаватель</h2>
+    <p>Студенты, лабораторные работы, методички, предобработка, история защит и оценки.</p>
+    <ul class="role-list">
+      <li>Импорт списка из CSV/XLSX</li>
+      <li>Загрузка пособий PDF/DOCX/TXT</li>
+      <li>Проверка и корректировка оценок</li>
+    </ul>
+    <span class="role-cta">Открыть кабинет →</span>
+  </a>
+
+  <a class="role-card role-card--accent" href="/student">
+    <span class="role-icon" aria-hidden="true">02</span>
+    <h2>Студент</h2>
+    <p>Назовите ФИО, группу и номер работы, ответьте на вопросы — получите оценку.</p>
+    <ul class="role-list">
+      <li>Голосовая идентификация</li>
+      <li>Вопросы и уточнения</li>
+      <li>Протокол и аудиозапись</li>
+    </ul>
+    <span class="role-cta">Начать защиту →</span>
+  </a>
+</section>
+
+<section class="notice">
+  <span class="badge">Быстрый старт</span>
+  <p>
+    Загрузите <a href="/teacher/students">студентов</a> и
+    <a href="/teacher/manuals">методички</a>, подготовьте
+    <a href="/teacher/labs">вопросы</a>, затем проведите
+    <a href="/student">защиту</a>. Все данные остаются на этом компьютере.
+  </p>
+</section>
+{% endblock %}

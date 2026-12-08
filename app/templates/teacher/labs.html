@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Лабораторные работы · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a class="breadcrumb" href="/teacher">Кабинет преподавателя</a></p>
+    <h1>Лабораторные работы</h1>
+    <p class="lead">
+      Номера и названия, количество основных вопросов, лимит уточнений и перечень
+      контрольных вопросов.
+    </p>
+  </div>
+  <div class="page-actions">
+    <button class="button button--primary" type="button" id="add-lab">Добавить лабораторную</button>
+  </div>
+</section>
+
+<section class="panel" id="lab-form-panel" hidden>
+  <h2 id="lab-form-title">Новая лабораторная работа</h2>
+  <form id="lab-form" novalidate>
+    <input type="hidden" id="lab-id" value="">
+    <div class="form-grid">
+      <label>Номер
+        <input class="input" type="number" name="number" min="1" max="999" required>
+      </label>
+      <label>Название
+        <input class="input" name="title" maxlength="200" required autocomplete="off">
+      </label>
+      <label>Основных вопросов
+        <input class="input" type="number" name="main_questions_count" min="1" max="50" value="3" required>
+      </label>
+      <label>Максимум уточнений на вопрос
+        <input class="input" type="number" name="max_followups" min="0" max="10" value="2" required>
+      </label>
+    </div>
+    <p class="form-error" id="lab-form-error" hidden></p>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit">Сохранить</button>
+      <button class="button button--ghost" type="button" id="cancel-lab-form">Отмена</button>
+    </div>
+  </form>
+</section>
+
+<p class="form-error" id="labs-error" hidden></p>
+
+<section class="panel panel--table">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>№</th>
+        <th>Название</th>
+        <th>Основных</th>
+        <th>Уточнений</th>
+        <th>Вопросов</th>
+        <th class="cell-actions"></th>
+      </tr>
+    </thead>
+    <tbody id="labs-body"></tbody>
+  </table>
+  <p class="empty" id="labs-empty" hidden>Лабораторные работы не добавлены.</p>
+</section>
+
+<section class="panel" id="questions-panel" hidden>
+  <div class="panel-head">
+    <div>
+      <h2 id="questions-title">Вопросы</h2>
+      <p class="muted" id="questions-subtitle"></p>
+    </div>
+    <label class="file-input">
+      <input type="file" id="questions-file" accept=".txt,.csv">
+      <span class="button button--ghost">Импорт TXT/CSV</span>
+    </label>
+  </div>
+
+  <p class="form-error" id="questions-error" hidden></p>
+  <p class="form-ok" id="questions-ok" hidden></p>
+
+  <div class="preprocess-row">
+    <button class="button button--ghost" type="button" id="preprocess-button">
+      Сгенерировать вопросы
+    </button>
+    <label class="checkbox">
+      <input type="checkbox" id="preprocess-force">
+      заменить сгенерированные ИИ-вопросы
+    </label>
+    <span class="muted" id="preprocess-status"></span>
+  </div>
+
+  <form id="question-form" class="question-form" novalidate>
+    <label>Текст вопроса
+      <textarea class="input" name="text" rows="2" maxlength="2000" required></textarea>
+    </label>
+    <label>Эталонный ответ (необязательно)
+      <textarea class="input" name="reference_answer" rows="2" maxlength="5000"></textarea>
+    </label>
+    <label>Ключевые слова через запятую (необязательно)
+      <input class="input" name="criteria_keywords" maxlength="500" autocomplete="off">
+    </label>
+    <div class="form-actions">
+      <button class="button button--primary" type="submit" id="question-submit">Добавить вопрос</button>
+      <button class="button button--ghost" type="button" id="question-cancel" hidden>Отмена</button>
+    </div>
+  </form>
+
+  <table class="table table--compact">
+    <thead>
+      <tr>
+        <th>Вопрос</th>
+        <th>Источник</th>
+        <th class="cell-actions"></th>
+      </tr>
+    </thead>
+    <tbody id="questions-body"></tbody>
+  </table>
+  <p class="empty" id="questions-empty" hidden>
+    Вопросов пока нет. Добавьте вручную или импортируйте список.
+  </p>
+
+  <p class="hint hint--left">
+    Если вопросов меньше заданного количества, остальные будут сгенерированы из методички
+    на этапе предобработки. Привязка пособий выполняется в разделе «Методические пособия».
+  </p>
+</section>
+
+<section class="panel" id="rag-panel" hidden>
+  <div class="panel-head">
+    <div>
+      <h2>Поиск по методичке</h2>
+      <p class="muted" id="rag-status"></p>
+    </div>
+    <button class="button button--ghost" type="button" id="rag-rebuild">Перестроить индекс</button>
+  </div>
+
+  <p class="form-error" id="rag-error" hidden></p>
+
+  <form id="rag-form" class="rag-form">
+    <input class="input" type="search" id="rag-query" maxlength="1000"
+           placeholder="Например: свойства алгоритма">
+    <button class="button button--primary" type="submit">Найти</button>
+  </form>
+
+  <div class="chunk-list" id="rag-results"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/labs.js') }}" defer></script>
+{% endblock %}
