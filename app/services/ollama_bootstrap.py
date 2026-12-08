@@ -111,12 +111,18 @@ def _wait_models(base_url: str, timeout: float = 20.0) -> list[str] | None:
     return None
 
 
-def _pull_model(base_url: str, model: str) -> None:
+def _notify(progress) -> None:
+    if progress is not None:
+        progress(get_bootstrap_state())
+
+
+def _pull_model(base_url: str, model: str, progress=None) -> None:
     _set_state(
         "pulling",
         f"скачиваю модель {model}",
         model=model,
     )
+    _notify(progress)
 
     try:
         with httpx.stream(
@@ -147,6 +153,7 @@ def _pull_model(base_url: str, model: str) -> None:
                     downloaded=completed,
                     total=total,
                 )
+                _notify(progress)
     except Exception as exc:
         logger.warning("Не удалось скачать модель Ollama %s: %s", model, exc)
         _set_state(
@@ -154,12 +161,14 @@ def _pull_model(base_url: str, model: str) -> None:
             f"не удалось скачать модель {model}: {exc}",
             model=model,
         )
+        _notify(progress)
         return
 
     _set_state("ready", f"модель {model} загружена", model=model)
+    _notify(progress)
 
 
-def _bootstrap(settings: Settings) -> None:
+def ensure_model(settings: Settings, progress=None) -> dict:
     base_url = normalize_ollama_base_url(settings.llm_base_url)
     model = settings.llm_model.strip()
 
@@ -168,6 +177,7 @@ def _bootstrap(settings: Settings) -> None:
         f"проверяю Ollama по адресу {base_url}",
         model=model,
     )
+    _notify(progress)
 
     names = _fetch_models(base_url)
     if names is None:
@@ -177,20 +187,23 @@ def _bootstrap(settings: Settings) -> None:
                 f"Ollama не запущена ({base_url}). Запустите её вручную.",
                 model=model,
             )
-            return
+            _notify(progress)
+            return get_bootstrap_state()
 
         _set_state(
             "starting",
             "Ollama не запущена, пробую запустить ollama serve",
             model=model,
         )
+        _notify(progress)
         if not _start_ollama():
             _set_state(
                 "error",
                 "ollama не найдена в PATH. Установите Ollama с ollama.com.",
                 model=model,
             )
-            return
+            _notify(progress)
+            return get_bootstrap_state()
 
         names = _wait_models(base_url)
         if names is None:
@@ -199,11 +212,13 @@ def _bootstrap(settings: Settings) -> None:
                 f"Ollama не ответила на {base_url} после запуска.",
                 model=model,
             )
-            return
+            _notify(progress)
+            return get_bootstrap_state()
 
     if _model_present(model, names):
         _set_state("ready", f"модель {model} уже загружена", model=model)
-        return
+        _notify(progress)
+        return get_bootstrap_state()
 
     if not settings.llm_auto_pull:
         _set_state(
@@ -211,9 +226,19 @@ def _bootstrap(settings: Settings) -> None:
             f"модель {model} не загружена (автозагрузка выключена)",
             model=model,
         )
-        return
+        _notify(progress)
+        return get_bootstrap_state()
 
-    _pull_model(base_url, model)
+    _pull_model(base_url, model, progress)
+    return get_bootstrap_state()
+
+
+def _bootstrap(settings: Settings) -> None:
+    try:
+        ensure_model(settings)
+    except Exception as exc:
+        logger.exception("Ошибка подготовки модели Ollama")
+        _set_state("error", f"ошибка подготовки Ollama: {exc}")
 
 
 def start_background(settings: Settings) -> None:

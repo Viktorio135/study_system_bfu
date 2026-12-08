@@ -171,10 +171,16 @@ ASSISTANT_EMBEDDING_MODEL=intfloat/multilingual-e5-small
 
 ## LLM и предобработка
 
-По умолчанию `ASSISTANT_LLM_PROVIDER=ollama`: при запуске `python -m app`
-приложение проверяет локальную Ollama, при необходимости запускает её и
-скачивает `qwen2.5:7b-instruct` (≈4,7 ГБ, интернет нужен один раз).
-Прогресс отображается в `/teacher/settings`.
+По умолчанию `ASSISTANT_LLM_PROVIDER=ollama`: при запуске `run.sh`/`run.bat`
+до старта сервера проверяет локальную Ollama, при необходимости запускает её
+и скачивает `qwen2.5:7b-instruct` (≈4,7 ГБ, интернет нужен один раз).
+Прогресс отображается в терминале, затем в `/teacher/settings`.
+
+Ручная проверка/скачивание без запуска сервера:
+
+```bash
+python -m app.ollama_setup
+```
 
 Для полностью детерминированного режима без модели:
 
