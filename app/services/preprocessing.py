@@ -33,7 +33,6 @@ logger = logging.getLogger(__name__)
 MAX_CONTEXT_CHARS = 12_000
 MAX_CONTEXT_CHUNKS = 40
 MAX_CONTEXT_SCAN = 200
-EXTERNAL_PROVIDERS = {"external", "openai"}
 
 _LOW_VALUE = re.compile(
     r"(оглавление|содержание|список\s+литературы|библиограф|references)",
@@ -106,7 +105,7 @@ def _chunk_priority(chunk: ManualChunk) -> int:
     return score
 
 
-def _lab_context(session: Session, lab_id: int) -> tuple[str, bool]:
+def _lab_context(session: Session, lab_id: int) -> str:
     stmt = (
         select(ManualChunk, Manual)
         .join(Manual, ManualChunk.manual_id == Manual.id)
@@ -145,7 +144,6 @@ def _lab_context(session: Session, lab_id: int) -> tuple[str, bool]:
 
     selected.sort(key=lambda item: (item[1].id, item[0].chunk_index))
 
-    has_local_only = any(manual.local_only for _, manual in selected)
     parts: list[str] = []
     for chunk, manual in selected:
         prefix = " / ".join(
@@ -156,7 +154,7 @@ def _lab_context(session: Session, lab_id: int) -> tuple[str, bool]:
         block = f"[{prefix}] {chunk.text}" if prefix else chunk.text
         parts.append(block)
 
-    return "\n\n".join(parts), has_local_only
+    return "\n\n".join(parts)
 
 
 def _load_system_prompt(settings: Settings) -> str:
@@ -189,23 +187,7 @@ def _build_user_prompt(context: str, count: int, lab_title: str) -> str:
     )
 
 
-def _resolve_provider(
-    settings: Settings,
-    has_local_only: bool,
-) -> LLMProvider:
-    provider_name = settings.llm_provider.strip().lower()
-
-    if provider_name in EXTERNAL_PROVIDERS:
-        if not settings.allow_external_llm:
-            raise PreprocessError(
-                "Внешние LLM отключены. Включайте их только для предобработки "
-                "через ASSISTANT_ALLOW_EXTERNAL_LLM=true."
-            )
-        if has_local_only:
-            raise PreprocessError(
-                "Материалы помечены как локальные: внешняя LLM запрещена."
-            )
-
+def _resolve_provider(settings: Settings) -> LLMProvider:
     try:
         return create_llm_provider(settings)
     except LLMError as exc:
@@ -299,14 +281,14 @@ def preprocess_lab(
             warning=None,
         )
 
-    context, has_local_only = _lab_context(session, lab.id)
+    context = _lab_context(session, lab.id)
     if not context.strip():
         raise PreprocessError(
             "Нет материалов для генерации: загрузите методички и привяжите их "
             "к лабораторной работе."
         )
 
-    provider = provider or _resolve_provider(settings, has_local_only)
+    provider = provider or _resolve_provider(settings)
     if provider.name == "ollama":
         from app.services.ollama_bootstrap import start_background
 

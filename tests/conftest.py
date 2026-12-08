@@ -49,11 +49,8 @@ def storage_settings(tmp_path: Path) -> Settings:
     settings = Settings(
         storage_dir=tmp_path / "storage",
         asr_provider="mock",
-        tts_provider="browser",
         llm_provider="mock",
-        embedding_provider="hashing",
         embedding_dim=512,
-        allow_external_llm=False,
     )
     settings.ensure_dirs()
     return settings

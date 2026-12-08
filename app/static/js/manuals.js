@@ -26,7 +26,6 @@
     form: document.getElementById("upload-form"),
     file: document.getElementById("manual-file"),
     uploadLab: document.getElementById("upload-lab"),
-    uploadLocalOnly: document.getElementById("upload-local-only"),
     uploadError: document.getElementById("upload-error"),
     uploadOk: document.getElementById("upload-ok"),
     panel: document.getElementById("manual-panel"),
@@ -148,7 +147,6 @@
           "<tr>" +
           "<td>" +
           esc(manual.title) +
-          (manual.local_only ? '<span class="chip chip--local">локально</span>' : "") +
           '<div class="muted">' + esc(manual.original_name) + "</div>" +
           "</td>" +
           "<td>" + esc(manual.format.toUpperCase()) + "</td>" +
@@ -318,9 +316,6 @@
     body.append("title", els.form.elements.title.value);
     if (els.uploadLab.value) {
       body.append("lab_id", els.uploadLab.value);
-    }
-    if (els.uploadLocalOnly.checked) {
-      body.append("local_only", "true");
     }
 
     try {

@@ -25,21 +25,17 @@ class Settings(BaseSettings):
     open_browser: bool = True
     log_level: str = "INFO"
 
-    embedding_provider: str = "hashing"
-    embedding_model: str = "intfloat/multilingual-e5-small"
     embedding_dim: int = 512
 
     llm_provider: str = "ollama"
     llm_model: str = "qwen2.5:7b-instruct"
     llm_base_url: str = "http://127.0.0.1:11434"
-    llm_api_key: str = ""
     llm_timeout: float = 120.0
     llm_temperature: float = 0.2
     llm_max_retries: int = 2
     llm_auto_pull: bool = True
     llm_auto_start: bool = True
     llm_auto_install: bool = True
-    allow_external_llm: bool = False
     prompt_version: str = "v1"
 
     asr_provider: str = "faster_whisper"
@@ -50,10 +46,6 @@ class Settings(BaseSettings):
     asr_mock_text: str = (
         "Иванов Иван Иванович, группа ИУ7-11Б, лабораторная работа номер 1"
     )
-
-    tts_provider: str = "browser"
-    piper_binary: str = "piper"
-    piper_model_path: str = ""
 
     ffmpeg_binary: str = "ffmpeg"
     ssl_cert_file: str = ""

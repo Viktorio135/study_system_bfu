@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 import platform
-import shutil
 from pathlib import Path
 
 import httpx
@@ -122,61 +121,27 @@ def _llm_status(settings: Settings) -> dict:
             "detail": f"Ollama · {settings.llm_model}",
         }
 
-    available = settings.allow_external_llm and bool(settings.llm_api_key)
-    detail = "внешняя LLM"
-    if not settings.allow_external_llm:
-        detail += " · выключена (ASSISTANT_ALLOW_EXTERNAL_LLM=false)"
-    elif not settings.llm_api_key:
-        detail += " · не задан API-ключ в .env"
-    else:
-        detail += " · ключ задан"
-    return {"name": "LLM", "available": available, "detail": detail}
-
-
-def _embedding_status(settings: Settings) -> dict:
-    provider = settings.embedding_provider.strip().lower()
-    if provider == "hashing":
-        return {
-            "name": "embeddings",
-            "available": True,
-            "detail": f"hashing · dim {settings.embedding_dim}",
-        }
-    installed = _module_installed("sentence_transformers")
     return {
-        "name": "embeddings",
-        "available": installed,
-        "detail": (
-            f"sentence-transformers · {settings.embedding_model}"
-            if installed
-            else "sentence-transformers не установлен"
-        ),
+        "name": "LLM",
+        "available": False,
+        "detail": "неизвестный провайдер LLM; используйте mock или ollama",
     }
 
 
-def _tts_status(settings: Settings) -> dict:
-    provider = settings.tts_provider.strip().lower()
-    if provider == "browser":
-        return {
-            "name": "TTS",
-            "available": True,
-            "detail": "браузерный speechSynthesis",
-        }
+def _embedding_status(settings: Settings) -> dict:
+    return {
+        "name": "embeddings",
+        "available": True,
+        "detail": f"hashing · dim {settings.embedding_dim}",
+    }
 
-    binary = shutil.which(settings.piper_binary) or (
-        settings.piper_binary
-        if Path(settings.piper_binary).exists()
-        else None
-    )
-    model = Path(settings.piper_model_path) if settings.piper_model_path else None
-    available = bool(binary and model and model.is_file())
-    detail = "Piper"
-    if not binary:
-        detail += " · бинарник не найден"
-    if model is None:
-        detail += " · не задан путь к модели"
-    elif not model.is_file():
-        detail += " · файл модели не найден"
-    return {"name": "TTS", "available": available, "detail": detail}
+
+def _tts_status() -> dict:
+    return {
+        "name": "TTS",
+        "available": True,
+        "detail": "браузерный speechSynthesis",
+    }
 
 
 def _database_status(session: Session, settings: Settings) -> dict:
@@ -196,7 +161,7 @@ def collect_status(session: Session, settings: Settings) -> dict:
         _asr_status(settings),
         _llm_status(settings),
         _embedding_status(settings),
-        _tts_status(settings),
+        _tts_status(),
         _database_status(session, settings),
     ]
 
@@ -205,7 +170,6 @@ def collect_status(session: Session, settings: Settings) -> dict:
         "python": platform.python_version(),
         "faster-whisper": _package_version("faster-whisper"),
         "faiss-cpu": _package_version("faiss-cpu"),
-        "sentence-transformers": _package_version("sentence-transformers"),
         "reportlab": _package_version("reportlab"),
         "rapidfuzz": _package_version("rapidfuzz"),
     }
@@ -213,7 +177,7 @@ def collect_status(session: Session, settings: Settings) -> dict:
     models = {
         "asr": settings.asr_model,
         "llm": settings.llm_model,
-        "embedding": settings.embedding_model,
+        "embedding": f"hashing-{settings.embedding_dim}",
         "prompt": settings.prompt_version,
     }
 

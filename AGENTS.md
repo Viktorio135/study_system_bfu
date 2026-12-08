@@ -19,13 +19,11 @@ imageio-ffmpeg.
 ## 2. Жёсткие правила
 
 1. **Всё на Python.** Без Node/npm/сборщиков/CDN.
-2. **На защите нет интернета.** Внешние LLM (`external`) запрещены в защите;
-   допускаются только на предобработке и только при явном включении.
+2. **На защите нет интернета.** Внешние LLM не используются вовсе — только
+   локальные `mock`/`ollama`.
 3. **Тесты не зависят от `.env`.** `tests/conftest.py` принудительно ставит
-   `asr_provider=mock`, `llm_provider=mock`, `tts_provider=browser`,
-   `embedding_provider=hashing`. Не убирать это.
-4. **Секреты только в `.env`.** `ASSISTANT_LLM_API_KEY` не пишется в
-   `storage/settings.json` и не логируется.
+   `asr_provider=mock`, `llm_provider=mock`, `embedding_dim=512`. Не убирать это.
+4. **Секретов в проекте нет.** Внешние API-ключи не используются и не хранятся.
 5. **Не коммитить** `.venv`, `storage/`, `backups/`, `.env`, сгенерированные
    аудио/протоколы.
 6. **Не менять схему БД без миграции** Alembic.
@@ -64,7 +62,8 @@ RUN_E2E=1 pytest -m e2e
   - `app_settings`, `system_status`, `ollama_bootstrap` — настройки/диагностика;
   - `readiness` — готовность лабы;
   - `text_io`, `question_io`, `prompts`.
-- `app/providers/*` — `asr`, `llm`, `tts`, `embeddings`, `deterministic`.
+- `app/providers/*` — `asr`, `llm`, `embeddings`, `deterministic`
+  (`tts.py` — заглушка, TTS браузерный).
 - `app/db/*` — модели, сессия, миграции, seed.
 - `prompts/v1/*` — версионируемые промпты.
 - `app/templates`, `app/static` — UI.
@@ -80,9 +79,10 @@ RUN_E2E=1 pytest -m e2e
   Ollama ставят её (Homebrew / winget / официальный скрипт), запускают и
   скачивают модель. Фоновая подготовка в сервере **не устанавливает** Ollama —
   только проверяет/запускает.
+- `python -m app.asr_setup` заранее скачивает модель faster-whisper.
 - Base URL Ollama нормализуется (убираются `/api/tags`, `/api/chat`, `/api`).
-- Внешние LLM блокируются в `defense`, `preprocessing` разрешает только при
-  `allow_external_llm=true` и не для `local_only`.
+- LLM-провайдеры только `mock` и `ollama`; внешние LLM удалены.
+- Эмбеддинги только hashing; TTS только браузерный.
 - Оценка итоговая — детерминированная (`docs/GRADING.md`), LLM даёт только
   `score`/обоснование.
 - `needs_review` при `confidence < 0.5` и fallback.
@@ -126,7 +126,7 @@ python -m app.offline_check
 
 Перед коммитом проверить, что:
 - тесты не ходят в сеть и не зависят от `.env`;
-- внешние LLM не вызываются в защите;
+- LLM-провайдеры только `mock`/`ollama`;
 - миграции согласованы с моделями;
 - новые поля настроек добавлены в `MUTABLE_FIELDS`, схему и UI.
 

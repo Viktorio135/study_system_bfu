@@ -45,7 +45,6 @@ def _payload(settings: Settings) -> SettingsOut:
         "database_path": str(settings.db_path),
         "log_level": settings.log_level,
         "open_browser": settings.open_browser,
-        "llm_api_key_configured": bool(settings.llm_api_key),
         "overrides_file": str(overrides_path(settings)),
     }
     return SettingsOut(settings=values, read_only=read_only)

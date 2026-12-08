@@ -83,7 +83,6 @@ def test_index_persists_on_disk(client: TestClient, storage_settings, session):
 
     fresh_settings = Settings(
         storage_dir=storage_settings.storage_dir,
-        embedding_provider="hashing",
         embedding_dim=512,
     )
     results = rag.search(session, fresh_settings, lab["id"], "дискретность", k=3)

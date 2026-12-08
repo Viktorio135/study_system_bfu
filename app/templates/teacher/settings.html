@@ -65,7 +65,6 @@
         <select class="input" id="llm_provider">
           <option value="mock">mock</option>
           <option value="ollama">ollama</option>
-          <option value="external">external</option>
         </select>
       </label>
       <label>Модель
@@ -98,14 +97,8 @@
         <input type="checkbox" id="llm_auto_install">
         устанавливать Ollama автоматически (Homebrew/winget/скрипт)
       </label>
-      <label class="checkbox checkbox--field">
-        <input type="checkbox" id="allow_external_llm">
-        разрешить внешнюю LLM только для предобработки
-      </label>
     </div>
     <p class="hint hint--left">
-      API-ключ внешней LLM задаётся только в <code>.env</code>
-      (<code>ASSISTANT_LLM_API_KEY</code>) и не хранится в настройках интерфейса.
       Base URL для Ollama указывается без <code>/api</code> — например
       <code>127.0.0.1:11434</code>.
     </p>
@@ -114,40 +107,14 @@
   <section class="panel">
     <h2>Эмбеддинги и RAG</h2>
     <div class="form-grid">
-      <label>Провайдер
-        <select class="input" id="embedding_provider">
-          <option value="hashing">hashing</option>
-          <option value="sentence_transformers">sentence_transformers</option>
-        </select>
-      </label>
-      <label>Модель
-        <input class="input" id="embedding_model" maxlength="300" autocomplete="off">
-      </label>
       <label>Размерность hashing
         <input class="input" type="number" id="embedding_dim" min="64" max="4096" step="1">
       </label>
     </div>
     <p class="hint hint--left">
-      После смены провайдера или модели перестройте индекс в разделе «Лабораторные работы».
+      Используются локальные hashing-эмбеддинги и FAISS.
+      После смены размерности перестройте индекс в разделе «Лабораторные работы».
     </p>
-  </section>
-
-  <section class="panel">
-    <h2>Синтез речи (TTS)</h2>
-    <div class="form-grid">
-      <label>Провайдер
-        <select class="input" id="tts_provider">
-          <option value="browser">browser</option>
-          <option value="piper">piper</option>
-        </select>
-      </label>
-      <label>Бинарник Piper
-        <input class="input" id="piper_binary" maxlength="500" autocomplete="off">
-      </label>
-      <label class="span-2">Путь к голосовой модели
-        <input class="input" id="piper_model_path" maxlength="1000" autocomplete="off">
-      </label>
-    </div>
   </section>
 
   <section class="panel">

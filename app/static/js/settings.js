@@ -17,14 +17,8 @@
     "llm_auto_pull",
     "llm_auto_start",
     "llm_auto_install",
-    "allow_external_llm",
     "prompt_version",
-    "embedding_provider",
-    "embedding_model",
     "embedding_dim",
-    "tts_provider",
-    "piper_binary",
-    "piper_model_path",
     "ffmpeg_binary",
     "ssl_cert_file",
   ];
@@ -46,7 +40,6 @@
     database_path: "База данных",
     log_level: "Уровень логов",
     open_browser: "Открывать браузер",
-    llm_api_key_configured: "API-ключ LLM",
     overrides_file: "Файл настроек",
   };
 

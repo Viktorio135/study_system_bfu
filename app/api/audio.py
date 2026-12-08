@@ -2,13 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.api.deps import runtime_settings
 from app.config import Settings
 from app.providers.asr import ASRError, create_asr_provider
-from app.providers.tts import TTSError, create_tts_provider
-from app.schemas.audio import ASRInfo, ASRResultOut, TTSInfo, TTSRequest
+from app.schemas.audio import ASRInfo, ASRResultOut
 from app.services.audio import MAX_AUDIO_SIZE, AudioProcessingError
 from app.services.transcription import transcribe_bytes
 
@@ -50,43 +49,3 @@ async def transcribe_audio(
         provider=result.provider,
         model=result.model,
     )
-
-
-@router.get("/api/tts/info", response_model=TTSInfo)
-def tts_info(settings: Settings = Depends(runtime_settings)):
-    try:
-        provider = create_tts_provider(settings)
-    except TTSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    return TTSInfo(
-        provider=provider.name,
-        server_synthesis=provider.name != "browser",
-    )
-
-
-@router.post("/api/tts/synthesize")
-def synthesize_speech(
-    payload: TTSRequest,
-    settings: Settings = Depends(runtime_settings),
-):
-    try:
-        provider = create_tts_provider(settings)
-    except TTSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    if provider.name == "browser":
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Серверный TTS не настроен. Используйте браузерный speechSynthesis "
-                "или настройте Piper."
-            ),
-        )
-
-    try:
-        audio = provider.synthesize(payload.text)
-    except TTSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    return Response(content=audio, media_type="audio/wav")

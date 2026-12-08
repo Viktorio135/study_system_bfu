@@ -58,8 +58,9 @@
 </section>
 
 <p class="hint hint--left">
-  Серверный синтез (Piper) настраивается в <code>.env</code>; по умолчанию используется
-  браузер. Для конвертации WebM/Opus в WAV нужен установленный <code>ffmpeg</code>.
+  Синтез речи выполняется браузерным <code>speechSynthesis</code>; серверный TTS
+  не используется. Для конвертации WebM/Opus в WAV нужен установленный
+  <code>ffmpeg</code> или встроенный бинарник imageio-ffmpeg.
 </p>
 {% endblock %}
 

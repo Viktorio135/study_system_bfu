@@ -6,7 +6,6 @@ import wave
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.config import Settings
 from app.db.models import Answer, Attempt
 from app.services import audio_store, defense
 
@@ -246,6 +245,7 @@ def test_fallback_marks_attempt_for_review(
     client: TestClient,
     session,
     storage_settings,
+    monkeypatch,
 ):
     student, lab = _setup(client)
     started = client.post(
@@ -254,13 +254,9 @@ def test_fallback_marks_attempt_for_review(
     ).json()
 
     attempt = session.get(Attempt, started["attempt_id"])
-    settings = Settings(
-        storage_dir=storage_settings.storage_dir,
-        llm_provider="external",
-        allow_external_llm=True,
-    )
+    monkeypatch.setattr(defense, "_create_provider", lambda settings: None)
 
-    defense.submit_answer(session, settings, attempt, "не знаю")
+    defense.submit_answer(session, storage_settings, attempt, "не знаю")
 
     detail = client.get(f"/api/attempts/{started['attempt_id']}").json()
     assert detail["needs_review"] is True

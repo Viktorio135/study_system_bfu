@@ -39,7 +39,6 @@ from app.services.prompts import load_prompt
 
 logger = logging.getLogger(__name__)
 
-EXTERNAL_PROVIDERS = {"external", "openai"}
 REVIEW_CONFIDENCE = 0.5
 
 
@@ -322,9 +321,6 @@ def _user_prompt(
 
 
 def _create_provider(settings: Settings) -> LLMProvider | None:
-    if settings.llm_provider.strip().lower() in EXTERNAL_PROVIDERS:
-        logger.warning("Внешняя LLM запрещена на этапе защиты, используется fallback")
-        return None
     try:
         return create_llm_provider(settings)
     except LLMError as exc:

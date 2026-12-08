@@ -78,17 +78,12 @@ def collect_checks(settings: Settings) -> list[CheckResult]:
     )
 
     provider = settings.llm_provider.strip().lower()
-    external_on = provider in {"external", "openai"} and settings.allow_external_llm
     checks.append(
         CheckResult(
-            name="внешняя LLM",
-            ok=not external_on,
+            name="LLM",
+            ok=provider in {"mock", "ollama"},
             critical=False,
-            detail=(
-                f"включена ({provider}) — только для предобработки, на защите блокируется"
-                if external_on
-                else f"выключена (provider={provider})"
-            ),
+            detail=f"provider={provider} (внешние LLM не используются)",
         )
     )
 
@@ -105,10 +100,7 @@ def collect_checks(settings: Settings) -> list[CheckResult]:
             name="эмбеддинги",
             ok=True,
             critical=False,
-            detail=(
-                f"provider={settings.embedding_provider}, "
-                f"model={settings.embedding_model}"
-            ),
+            detail=f"hashing, dim={settings.embedding_dim}",
         )
     )
 

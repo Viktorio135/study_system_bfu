@@ -10,14 +10,13 @@ flowchart LR
     API --> Services[Сервисы: защита, оценивание, протоколы, настройки]
     Services --> RAG[FAISS + эмбеддинги]
     Services --> ASR[ASR: faster-whisper / mock]
-    Services --> LLM[LLM: Ollama / mock / external*]
-    Services --> TTS[TTS: браузер / Piper]
+    Services --> LLM[LLM: Ollama / mock]
+    Services --> TTS[TTS: браузерный speechSynthesis]
     ASR --> FFmpeg[ffmpeg]
     API --> Templates[Локальные шаблоны/статика]
 ```
 
-`*` внешняя LLM разрешена только на предобработке и только при явном включении.
-На защите внешние провайдеры блокируются.
+Внешние LLM и серверный TTS не используются.
 
 ## Слои
 
@@ -33,7 +32,7 @@ flowchart LR
 1. Преподаватель загружает PDF/DOCX/TXT.
 2. `manual_processing` извлекает текст и режет на чанки с метаданными.
 3. `rag` строит эмбеддинги и FAISS-индекс лабы (вручную).
-4. `preprocessing` генерирует вопросы/эталоны/критерии (mock/Ollama/external),
+4. `preprocessing` генерирует вопросы/эталоны/критерии (mock/Ollama),
    валидирует JSON, сохраняет в `questions`.
 5. Преподаватель правит результаты.
 
@@ -78,7 +77,7 @@ sequenceDiagram
 
 - bind только на `127.0.0.1`;
 - нет CDN и внешних статических ресурсов;
-- внешние LLM отключены по умолчанию и блокируются в защите;
+- внешние LLM не используются;
 - персональные данные и аудио не покидают машину;
 - `python -m app.offline_check` проверяет конфигурацию.
 

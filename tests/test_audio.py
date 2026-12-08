@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.providers.asr import ASRError, create_asr_provider
-from app.providers.tts import PiperTTS, TTSError
 from app.services import audio as audio_service
 
 
@@ -160,22 +159,3 @@ def test_pyav_metadata_errors_compat(tmp_path):
 def test_unknown_asr_provider():
     with pytest.raises(ASRError):
         create_asr_provider(Settings(asr_provider="unknown"))
-
-
-def test_tts_defaults_to_browser(client: TestClient):
-    info = client.get("/api/tts/info").json()
-    assert info == {"provider": "browser", "server_synthesis": False}
-
-    response = client.post("/api/tts/synthesize", json={"text": "Привет"})
-    assert response.status_code == 409
-    assert "браузерный" in response.json()["detail"].lower()
-
-
-def test_tts_empty_text_validation(client: TestClient):
-    response = client.post("/api/tts/synthesize", json={"text": "   "})
-    assert response.status_code == 422
-
-
-def test_piper_requires_model_path():
-    with pytest.raises(TTSError):
-        PiperTTS("piper", "").synthesize("текст")

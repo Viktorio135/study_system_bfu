@@ -7,8 +7,7 @@
 - Свободный порт `8000` (по умолчанию)
 - `ffmpeg` — опционально: если в PATH нет, используется встроенный бинарник
   из `imageio-ffmpeg`; можно задать свой путь через `ASSISTANT_FFMPEG_BINARY`
-- Ollama (опционально) — для локальной LLM
-- Piper + голосовая модель (опционально) — для серверного TTS
+- Ollama — ставится автоматически скриптом запуска
 
 ## Быстрый запуск
 
@@ -120,8 +119,7 @@ API RAG: `/api/labs/{id}/index` (GET/POST/DELETE), `/api/labs/{id}/search?q=...&
 API предобработки: `POST /api/labs/{id}/preprocess?force=false` — генерация
 недостающих вопросов, эталонов и критериев.
 
-API аудио: `POST /api/asr/transcribe` (multipart), `GET /api/tts/info`,
-`POST /api/tts/synthesize` (только для серверного TTS).
+API аудио: `POST /api/asr/transcribe` (multipart).
 
 API идентификации: `POST /api/identity/recognize` (multipart),
 `POST /api/identity/parse` (JSON `{"text": "..."}`).
@@ -157,17 +155,11 @@ API настроек: `GET /api/settings`, `PUT /api/settings`, `POST /api/setti
 
 ## Эмбеддинги и индекс
 
-По умолчанию используется провайдер `hashing` — детерминированные лексические
-эмбеддинги без тяжёлых моделей. Для семантического поиска установите
-`sentence-transformers` и задайте в `.env`:
+Используются локальные hashing-эмбеддинги (unigrams + bigrams) без тяжёлых
+моделей. Размерность задаётся `ASSISTANT_EMBEDDING_DIM` (по умолчанию 512).
 
-```
-ASSISTANT_EMBEDDING_PROVIDER=sentence_transformers
-ASSISTANT_EMBEDDING_MODEL=intfloat/multilingual-e5-small
-```
-
-После смены модели перестройте индекс в разделе «Лабораторные работы».
-Индекс хранится в `storage/indexes/lab_<id>.faiss` и перестраивается вручную.
+Индекс хранится в `storage/indexes/lab_<id>.faiss` и перестраивается вручную
+в разделе «Лабораторные работы».
 
 ## LLM и предобработка
 
@@ -211,14 +203,11 @@ ASSISTANT_LLM_BASE_URL=http://127.0.0.1:11434
 ```
 
 Модель должна быть загружена в Ollama (`ollama pull qwen2.5:7b-instruct`).
-Внешняя LLM (`provider=external`) дополнительно требует
-`ASSISTANT_ALLOW_EXTERNAL_LLM=true` и используется только для предобработки.
-Материалы с флагом «только локально» блокируют внешнюю LLM.
+Внешние LLM в проекте не используются.
 
 ## ASR и TTS
 
-Распознавание по умолчанию работает на `mock` (фиксированный текст) — для проверки
-интерфейса. Локальное распознавание:
+Локальное распознавание включено по умолчанию:
 
 ```
 ASSISTANT_ASR_PROVIDER=faster_whisper
@@ -227,8 +216,8 @@ ASSISTANT_ASR_DEVICE=cpu
 ASSISTANT_ASR_COMPUTE_TYPE=int8
 ```
 
-Модель faster-whisper скачивается при первом распознавании. Сделайте это заранее,
-чтобы защита проходила без интернета.
+Модель faster-whisper скачивается при первом запуске (`python -m app.asr_setup`
+или `run.sh`). Сделайте это заранее, чтобы защита проходила без интернета.
 
 В faster-whisper 1.2.1 есть несовместимость с PyAV 19 (удалён параметр
 `metadata_errors`). Приложение применяет совместимость-обёртку автоматически.
@@ -238,8 +227,7 @@ ASSISTANT_ASR_COMPUTE_TYPE=int8
 `ASSISTANT_FFMPEG_BINARY` → `ffmpeg` в PATH → встроенный бинарник `imageio-ffmpeg`
 (устанавливается вместе с проектом). WAV-файлы принимаются и без ffmpeg.
 
-TTS по умолчанию — браузерный `speechSynthesis`. Для серверного синтеза установите
-Piper и задайте `ASSISTANT_TTS_PROVIDER=piper`, `ASSISTANT_PIPER_MODEL_PATH`.
+TTS — только браузерный `speechSynthesis`, серверный синтез не используется.
 Страница проверки: `/teacher/audio`.
 
 ## Частые проблемы

@@ -5,11 +5,8 @@ import wave
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 
-from app.config import Settings
-from app.db.models import Answer, Attempt, Question, QuestionKind, QuestionSource
-from app.services import defense
+from app.db.models import Question, QuestionKind, QuestionSource
 from app.services.grading import score_to_grade
 
 MANUAL_TEXT = (
@@ -307,34 +304,6 @@ def test_abort_attempt(client: TestClient):
 def test_attempt_not_found(client: TestClient):
     assert client.get("/api/defense/999").status_code == 404
     assert client.post("/api/defense/999/answer", json={"text": "ответ"}).status_code == 404
-
-
-def test_external_llm_is_not_used_on_defense(
-    client: TestClient,
-    session,
-    storage_settings,
-):
-    student, lab = _setup(client)
-    state = _start(client, student, lab)
-    attempt = session.get(Attempt, state["attempt_id"])
-
-    settings = Settings(
-        storage_dir=storage_settings.storage_dir,
-        llm_provider="external",
-        allow_external_llm=True,
-    )
-
-    result = defense.submit_answer(session, settings, attempt, "не знаю")
-    assert result.finished is False
-    assert result.prompt is not None
-    assert result.prompt.stage == "followup"
-
-    answers = list(
-        session.scalars(select(Answer).where(Answer.attempt_id == attempt.id))
-    )
-    main_answer = next(answer for answer in answers if not answer.is_followup)
-    assert main_answer.analysis is not None
-    assert main_answer.analysis["verdict"] == "incorrect"
 
 
 @pytest.mark.parametrize(

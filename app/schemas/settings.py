@@ -15,7 +15,7 @@ class SettingsUpdate(BaseModel):
     asr_language: str | None = Field(default=None, max_length=10)
     asr_mock_text: str | None = Field(default=None, max_length=2000)
 
-    llm_provider: Literal["mock", "ollama", "external"] | None = None
+    llm_provider: Literal["mock", "ollama"] | None = None
     llm_model: str | None = Field(default=None, max_length=200)
     llm_base_url: str | None = Field(default=None, max_length=500)
     llm_timeout: float | None = Field(default=None, ge=1, le=600)
@@ -24,16 +24,9 @@ class SettingsUpdate(BaseModel):
     llm_auto_pull: bool | None = None
     llm_auto_start: bool | None = None
     llm_auto_install: bool | None = None
-    allow_external_llm: bool | None = None
     prompt_version: str | None = Field(default=None, max_length=50)
 
-    embedding_provider: Literal["hashing", "sentence_transformers"] | None = None
-    embedding_model: str | None = Field(default=None, max_length=300)
     embedding_dim: int | None = Field(default=None, ge=64, le=4096)
-
-    tts_provider: Literal["browser", "piper"] | None = None
-    piper_binary: str | None = Field(default=None, max_length=500)
-    piper_model_path: str | None = Field(default=None, max_length=1000)
 
     ffmpeg_binary: str | None = Field(default=None, max_length=500)
     ssl_cert_file: str | None = Field(default=None, max_length=1000)

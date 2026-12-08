@@ -5,11 +5,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
 from app.db.models import Lab
 from app.providers.deterministic import synthesize_questions
 from app.providers.llm import LLMError, LLMRequest
-from app.services.preprocessing import PreprocessError, preprocess_lab
+from app.services.preprocessing import preprocess_lab
 
 MANUAL_TEXT = (
     "Алгоритм — это точное предписание исполнителю о последовательности действий. "
@@ -37,11 +36,8 @@ def create_lab(client: TestClient, count: int = 3) -> dict:
 def upload_manual(
     client: TestClient,
     lab_id: int,
-    local_only: bool = False,
 ) -> dict:
     data = {"title": "Методичка", "lab_id": str(lab_id)}
-    if local_only:
-        data["local_only"] = "true"
     response = client.post(
         "/api/manuals",
         files={"file": ("manual.txt", MANUAL_TEXT.encode("utf-8"), "text/plain")},
@@ -221,36 +217,4 @@ def test_preprocess_falls_back_when_llm_unavailable(
     assert all(question["source"] == "llm" for question in questions)
 
 
-def test_external_llm_disabled_by_default(
-    client: TestClient, session, storage_settings
-):
-    lab_data = create_lab(client, count=2)
-    upload_manual(client, lab_data["id"])
-    lab = session.get(Lab, lab_data["id"])
 
-    settings = Settings(
-        storage_dir=storage_settings.storage_dir,
-        llm_provider="external",
-        allow_external_llm=False,
-    )
-
-    with pytest.raises(PreprocessError, match="Внешние LLM отключены"):
-        preprocess_lab(session, settings, lab)
-
-
-def test_external_llm_blocked_for_local_only_material(
-    client: TestClient, session, storage_settings
-):
-    lab_data = create_lab(client, count=2)
-    manual = upload_manual(client, lab_data["id"], local_only=True)
-    assert manual["local_only"] is True
-    lab = session.get(Lab, lab_data["id"])
-
-    settings = Settings(
-        storage_dir=storage_settings.storage_dir,
-        llm_provider="external",
-        allow_external_llm=True,
-    )
-
-    with pytest.raises(PreprocessError, match="локальные"):
-        preprocess_lab(session, settings, lab)

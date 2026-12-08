@@ -26,16 +26,10 @@ def test_read_settings(client: TestClient, storage_settings):
     values = body["settings"]
     assert values["asr_provider"] == "mock"
     assert values["llm_provider"] == "mock"
-    assert values["embedding_provider"] == "hashing"
-    assert "llm_api_key" not in values
 
     read_only = body["read_only"]
     assert read_only["version"] == "0.1.0"
     assert read_only["storage_dir"] == str(storage_settings.storage_dir)
-    assert read_only["llm_api_key_configured"] == bool(
-        storage_settings.llm_api_key
-    )
-    assert "llm_api_key" not in read_only
     assert read_only["overrides_file"] == str(
         overrides_path(storage_settings)
     )

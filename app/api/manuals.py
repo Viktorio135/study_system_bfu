@@ -76,7 +76,6 @@ async def upload_manual(
     file: UploadFile = File(...),
     title: str = Form(""),
     lab_id: int | None = Form(default=None),
-    local_only: bool = Form(default=False),
     db: Session = Depends(get_db),
     settings: Settings = Depends(runtime_settings),
 ):
@@ -99,7 +98,6 @@ async def upload_manual(
             content,
             title=title,
             lab=lab,
-            local_only=local_only,
         )
     except ManualError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
