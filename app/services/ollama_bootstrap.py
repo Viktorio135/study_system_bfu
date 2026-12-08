@@ -239,54 +239,85 @@ def _notify(progress) -> None:
 
 
 def _pull_model(base_url: str, model: str, progress=None) -> None:
-    _set_state(
-        "pulling",
-        f"скачиваю модель {model}",
-        model=model,
-    )
-    _notify(progress)
+    import time
 
-    try:
-        with httpx.stream(
-            "POST",
-            f"{base_url}/api/pull",
-            json={"model": model, "stream": True},
-            timeout=httpx.Timeout(10.0, read=None),
-        ) as response:
-            response.raise_for_status()
-            for line in response.iter_lines():
-                if not line:
-                    continue
-                try:
-                    data = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
+    attempts = 3
+    last_error = ""
 
-                if data.get("error"):
-                    raise RuntimeError(str(data["error"]))
-
-                completed = int(data.get("completed") or 0)
-                total = int(data.get("total") or 0)
-                status = str(data.get("status") or "скачивание модели")
-                _set_state(
-                    "pulling",
-                    status,
-                    model=model,
-                    downloaded=completed,
-                    total=total,
-                )
-                _notify(progress)
-    except Exception as exc:
-        logger.warning("Не удалось скачать модель Ollama %s: %s", model, exc)
+    for attempt in range(1, attempts + 1):
         _set_state(
-            "error",
-            f"не удалось скачать модель {model}: {exc}",
+            "pulling",
+            f"скачиваю модель {model} (попытка {attempt}/{attempts})",
             model=model,
         )
         _notify(progress)
-        return
 
-    _set_state("ready", f"модель {model} загружена", model=model)
+        try:
+            with httpx.stream(
+                "POST",
+                f"{base_url}/api/pull",
+                json={"model": model, "stream": True},
+                timeout=httpx.Timeout(10.0, read=None),
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    try:
+                        data = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+
+                    if data.get("error"):
+                        raise RuntimeError(str(data["error"]))
+
+                    completed = int(data.get("completed") or 0)
+                    total = int(data.get("total") or 0)
+                    status = str(data.get("status") or "скачивание модели")
+                    _set_state(
+                        "pulling",
+                        status,
+                        model=model,
+                        downloaded=completed,
+                        total=total,
+                    )
+                    _notify(progress)
+        except httpx.HTTPStatusError as exc:
+            last_error = str(exc)
+            status_code = exc.response.status_code
+            logger.warning(
+                "Ollama pull HTTP %s (попытка %s): %s",
+                status_code,
+                attempt,
+                exc,
+            )
+            if 400 <= status_code < 500:
+                break
+        except Exception as exc:
+            last_error = str(exc)
+            logger.warning(
+                "Не удалось скачать модель Ollama %s (попытка %s/%s): %s",
+                model,
+                attempt,
+                attempts,
+                exc,
+            )
+
+        else:
+            _set_state("ready", f"модель {model} загружена", model=model)
+            _notify(progress)
+            return
+
+        if attempt < attempts:
+            time.sleep(min(5 * attempt, 15))
+
+    _set_state(
+        "error",
+        f"не удалось скачать модель {model}: {last_error}. "
+        "Проверьте интернет/прокси/VPN и повторите: "
+        "python -m app.ollama_setup",
+        model=model,
+    )
     _notify(progress)
 
 

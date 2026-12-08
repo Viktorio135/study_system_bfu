@@ -188,6 +188,10 @@ ASSISTANT_EMBEDDING_MODEL=intfloat/multilingual-e5-small
 python -m app.ollama_setup
 ```
 
+При ошибках `EOF`/`connection reset`/`timeout` проверьте сеть, VPN и прокси;
+скрипт повторяет загрузку до 3 раз. Если 7B-модель не скачивается, можно
+выбрать меньшую (`qwen2.5:3b-instruct`) в `/teacher/settings`.
+
 Для полностью детерминированного режима без модели:
 
 ```
