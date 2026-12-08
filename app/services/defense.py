@@ -18,6 +18,7 @@ from app.db.models import (
     ManualChunk,
     Question,
     QuestionKind,
+    QuestionSource,
     Student,
     lab_manuals,
     utcnow,
