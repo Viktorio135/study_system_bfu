@@ -86,8 +86,7 @@ def settings_status(
     db: Session = Depends(get_db),
     settings: Settings = Depends(runtime_settings),
 ):
-    if settings.llm_provider.strip().lower() == "ollama":
-        start_background(settings)
+    start_background(settings)
 
     data = collect_status(db, settings)
     bootstrap = get_bootstrap_state()

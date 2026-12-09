@@ -65,6 +65,8 @@ def _model_present(model: str, names: list[str]) -> bool:
     for name in names:
         if name == wanted or name == f"{wanted}:latest":
             return True
+        if name.startswith(f"{wanted}-") or name.startswith(f"{wanted}:"):
+            return True
         if name.split(":", 1)[0] == wanted:
             return True
     return False

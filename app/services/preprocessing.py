@@ -116,7 +116,7 @@ def _lab_context(session: Session, lab_id: int) -> str:
     )
     rows = session.execute(stmt).all()
     if not rows:
-        return "", False
+        return ""
 
     informative = [
         (chunk, manual)

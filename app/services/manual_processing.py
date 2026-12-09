@@ -274,7 +274,12 @@ def build_chunks(
 
     flush()
 
-    if len(chunks) >= 2 and len(chunks[-1].text) < MIN_TAIL_CHARS:
+    if (
+        len(chunks) >= 2
+        and len(chunks[-1].text) < MIN_TAIL_CHARS
+        and chunks[-1].section == chunks[-2].section
+        and chunks[-1].heading == chunks[-2].heading
+    ):
         tail = chunks[-1]
         previous = chunks[-2]
         if len(previous.text) + len(tail.text) + 2 <= max_chars:

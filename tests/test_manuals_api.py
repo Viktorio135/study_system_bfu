@@ -72,7 +72,6 @@ def test_upload_docx_uses_heading_styles(client: TestClient):
     document.add_paragraph("Дискретность означает конечное число шагов.")
     buffer = io.BytesIO()
     document.save(buffer)
-    document.close()
 
     response = client.post(
         "/api/manuals",
