@@ -88,5 +88,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/manuals.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/manuals.js') }}?v={{ asset_version }}" defer></script>
 {% endblock %}

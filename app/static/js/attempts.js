@@ -41,6 +41,18 @@
     correctionOk: document.getElementById("correction-ok"),
   };
 
+  function audioUrl(attempt, format) {
+    const version = attempt.datetime_end || attempt.datetime_start || "";
+    return (
+      "/api/attempts/" +
+      attempt.id +
+      "/audio?format=" +
+      format +
+      "&v=" +
+      encodeURIComponent(version)
+    );
+  }
+
   function esc(value) {
     return String(value)
       .replace(/&/g, "&amp;")
@@ -68,7 +80,10 @@
   }
 
   async function api(url, options) {
-    const response = await fetch(url, options || {});
+    const response = await fetch(
+      url,
+      Object.assign({ cache: "no-store" }, options || {})
+    );
     let payload = null;
     if (response.status !== 204) {
       payload = await response.json().catch(function () {
@@ -332,21 +347,21 @@
 
     if (attempt.has_audio) {
       media.push(
-        '<audio controls preload="none" src="/api/attempts/' +
-          attempt.id +
-          '/audio?format=wav"></audio>'
+        '<audio controls preload="none" src="' +
+          audioUrl(attempt, "wav") +
+          '"></audio>'
       );
       links.push(
-        '<a class="link-button" href="/api/attempts/' +
-          attempt.id +
-          '/audio?format=wav">Скачать WAV</a>'
+        '<a class="link-button" href="' +
+          audioUrl(attempt, "wav") +
+          '">Скачать WAV</a>'
       );
     }
     if (attempt.has_audio_webm) {
       links.push(
-        '<a class="link-button" href="/api/attempts/' +
-          attempt.id +
-          '/audio?format=webm">Скачать WebM</a>'
+        '<a class="link-button" href="' +
+          audioUrl(attempt, "webm") +
+          '">Скачать WebM</a>'
       );
     }
     if (attempt.has_protocol) {

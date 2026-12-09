@@ -48,6 +48,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.mount("/static", StaticFiles(directory=settings.static_dir), name="static")
+
+    @app.middleware("http")
+    async def disable_cache_for_ui(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith(("/static", "/teacher", "/student")):
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
     app.include_router(pages_router)
     app.include_router(students_router)
     app.include_router(labs_router)

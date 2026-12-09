@@ -82,5 +82,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/students.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/students.js') }}?v={{ asset_version }}" defer></script>
 {% endblock %}

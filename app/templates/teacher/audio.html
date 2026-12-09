@@ -65,6 +65,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/recorder.js') }}" defer></script>
-<script src="{{ url_for('static', path='js/audio.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/recorder.js') }}?v={{ asset_version }}" defer></script>
+<script src="{{ url_for('static', path='js/audio.js') }}?v={{ asset_version }}" defer></script>
 {% endblock %}

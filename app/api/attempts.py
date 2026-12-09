@@ -238,4 +238,5 @@ def download_audio(
         path,
         media_type=media_type,
         filename=f"attempt_{attempt.id}.{suffix}",
+        headers={"Cache-Control": "no-store, max-age=0"},
     )

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import wave
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -52,6 +53,21 @@ def resolve_audio_path(path: str | None, settings: Settings) -> Path | None:
 
 def attempt_audio_dir(settings: Settings, attempt_id: int) -> Path:
     return settings.audio_dir / f"attempt_{attempt_id}"
+
+
+def _attempt_started_at(attempt: Attempt) -> datetime:
+    started = attempt.datetime_start
+    if started.tzinfo is None:
+        return started.replace(tzinfo=UTC)
+    return started.astimezone(UTC)
+
+
+def _is_stale(path: Path, attempt: Attempt) -> bool:
+    try:
+        modified = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+    except OSError:
+        return False
+    return modified < _attempt_started_at(attempt)
 
 
 def save_answer_audio(
@@ -188,22 +204,39 @@ def combine_attempt_audio(
     full_wav = folder / "full.wav"
     full_webm = folder / "full.webm"
 
-    if not full_wav.exists():
-        answers = list(
-            session.scalars(
-                select(Answer)
-                .where(Answer.attempt_id == attempt.id)
-                .order_by(Answer.id)
-            )
-        )
-        wav_paths = [
-            path
-            for path in (_answer_wav_path(settings, answer) for answer in answers)
-            if path is not None
-        ]
-        if not wav_paths:
-            return
+    if full_wav.exists() and _is_stale(full_wav, attempt):
+        full_wav.unlink(missing_ok=True)
+        full_webm.unlink(missing_ok=True)
+    elif full_webm.exists() and _is_stale(full_webm, attempt):
+        full_webm.unlink(missing_ok=True)
 
+    answers = list(
+        session.scalars(
+            select(Answer)
+            .where(Answer.attempt_id == attempt.id)
+            .order_by(Answer.id)
+        )
+    )
+    wav_paths = [
+        path
+        for path in (_answer_wav_path(settings, answer) for answer in answers)
+        if path is not None
+    ]
+
+    if not wav_paths:
+        if full_wav.exists():
+            if not full_webm.exists():
+                _encode_webm(full_wav, full_webm, settings)
+            attempt.audio_wav_path = _relative(full_wav, settings)
+            attempt.audio_path = (
+                _relative(full_webm, settings) if full_webm.exists() else None
+            )
+        else:
+            attempt.audio_wav_path = None
+            attempt.audio_path = None
+        return
+
+    if not full_wav.exists():
         folder.mkdir(parents=True, exist_ok=True)
         try:
             if len(wav_paths) == 1:
