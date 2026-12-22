@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     asr_mock_text: str = (
         "Иванов Иван Иванович, группа ИУ7-11Б, лабораторная работа номер 1"
     )
+    tts_language: str = "ru"
 
     ffmpeg_binary: str = "ffmpeg"
     ssl_cert_file: str = ""

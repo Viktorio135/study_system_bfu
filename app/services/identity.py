@@ -103,11 +103,11 @@ _LETTER_NAME_PATTERN = re.compile(
 )
 
 _LAB_PATTERNS = [
-    re.compile(r"лабораторн\w*\s+(?:работ\w*\s+)?(?:номер\s+)?(\d{1,2})"),
-    re.compile(r"лаб[аыуе]\w*\s*(?:номер\s*)?(\d{1,2})"),
-    re.compile(r"работ[аыуе]\w*\s*(?:номер\s*)?(\d{1,2})"),
-    re.compile(r"номер\s*(\d{1,2})"),
-    re.compile(r"(\d{1,2})\s+(?:лабораторн\w*|лаб[аыуе]\w*|работ[аыуе]\w*)"),
+    re.compile(r"лабораторн\w*\s+(?:работ\w*\s+)?(?:номер\s+)?(?:№\s*)?(\d{1,3})\b"),
+    re.compile(r"лаб[аыуе]\w*\s*(?:номер\s*)?(?:№\s*)?(\d{1,3})\b"),
+    re.compile(r"работ[аыуе]\w*\s*(?:номер\s*)?(\d{1,3})\b"),
+    re.compile(r"номер\s*(\d{1,3})\b"),
+    re.compile(r"(\d{1,3})\s+(?:лабораторн\w*|лаб[аыуе]\w*|работ[аыуе]\w*)"),
 ]
 
 
@@ -147,12 +147,32 @@ def _compact(text: str) -> str:
     return re.sub(r"[^0-9a-zа-я]+", "", text)
 
 
+def _group_match_score(compact_group: str, compact_window: str) -> float:
+    if not compact_group or not compact_window:
+        return 0.0
+
+    blocked = False
+    index = compact_window.find(compact_group)
+    while index >= 0:
+        before = compact_window[index - 1] if index > 0 else ""
+        after_index = index + len(compact_group)
+        after = compact_window[after_index] if after_index < len(compact_window) else ""
+        if not (before.isdigit() or after.isdigit()):
+            return 100.0
+        blocked = True
+        index = compact_window.find(compact_group, index + 1)
+
+    if blocked:
+        return 0.0
+    return float(fuzz.ratio(compact_group, compact_window))
+
+
 def _valid_number(value: str | int) -> int | None:
     try:
         number = int(value)
     except (TypeError, ValueError):
         return None
-    return number if 1 <= number <= 99 else None
+    return number if 1 <= number <= 999 else None
 
 
 def extract_lab_number(text: str) -> int | None:
@@ -174,9 +194,15 @@ def extract_group(text: str, groups: list[str]) -> str | None:
     keyword_index = normalized.find("груп")
     if keyword_index >= 0:
         window = normalized[keyword_index : keyword_index + 60]
+        window = re.sub(r"^груп\w*\s*", "", window)
     else:
         window = normalized
 
+    window = re.split(
+        r"\b(?:лабораторн\w*|лаб[аыуе]\w*|работ[аыуе]\w*|номер)\b",
+        window,
+        maxsplit=1,
+    )[0]
     window = _apply_letter_names(window)
     compact_window = _compact(window)
     compact_full = _compact(normalized)
@@ -190,11 +216,11 @@ def extract_group(text: str, groups: list[str]) -> str | None:
         if not compact_group:
             continue
 
-        score = float(fuzz.partial_ratio(compact_group, compact_window))
+        score = _group_match_score(compact_group, compact_window)
         if keyword_index < 0 and score < 95:
             score = max(
                 score,
-                float(fuzz.partial_ratio(compact_group, compact_full)),
+                _group_match_score(compact_group, compact_full),
             )
 
         if score > best_score:
@@ -212,24 +238,104 @@ def extract_group(text: str, groups: list[str]) -> str | None:
     return best_group
 
 
-def _student_score(text_compact: str, student: Student) -> float:
-    parts = [student.last_name, student.first_name, student.middle_name]
-    variants = [
-        (" ".join(parts), 1.0),
-        (f"{student.first_name} {student.middle_name} {student.last_name}", 0.98),
-        (f"{student.last_name} {student.first_name}", 0.97),
-        (f"{student.first_name} {student.last_name}", 0.96),
-        (student.last_name, 0.9),
+_NAME_TOKEN_PATTERN = re.compile(r"[a-zа-я]+(?:-[a-zа-я]+)?")
+_NAME_STOPWORDS = {
+    "студент",
+    "студента",
+    "группа",
+    "группы",
+    "группу",
+    "учебная",
+    "учебной",
+    "лабораторная",
+    "лабораторной",
+    "лаба",
+    "работу",
+    "работы",
+    "работа",
+    "номер",
+    "подтверждаю",
+    "защиту",
+    "защиты",
+    "моя",
+    "мою",
+    "меня",
+    "зовут",
+    "группе",
+    "выполняю",
+    "сдаю",
+}
+
+
+def _name_tokens(text: str) -> list[str]:
+    normalized = _with_numbers(normalize_text(text))
+    return [
+        token
+        for token in _NAME_TOKEN_PATTERN.findall(normalized)
+        if token not in _NAME_STOPWORDS
     ]
 
+
+def _fuzzy_token_present(token: str, candidate: str) -> bool:
+    if token == candidate:
+        return True
+    if len(token) < 3 or len(candidate) < 3:
+        return False
+    if abs(len(token) - len(candidate)) > max(2, len(token) // 4):
+        return False
+    return float(fuzz.ratio(token, candidate)) >= 65.0
+
+
+def _fuzzy_tokens_present(
+    part_tokens: list[str],
+    text_tokens: list[str],
+    used: set[int],
+) -> bool:
+    for part in part_tokens:
+        for index, token in enumerate(text_tokens):
+            if index in used:
+                continue
+            if _fuzzy_token_present(part, token):
+                used.add(index)
+                break
+        else:
+            return False
+    return True
+
+
+def _student_score(text_compact: str, student: Student, text: str = "") -> float:
+    parts = [
+        part.strip()
+        for part in (student.last_name, student.first_name, student.middle_name)
+        if part and part.strip()
+    ]
+    if len(parts) < 2:
+        return 0.0
+
+    if text:
+        text_tokens = _name_tokens(text)
+        required = [_name_tokens(part) for part in parts]
+        used: set[int] = set()
+        if all(
+            _fuzzy_tokens_present(part_tokens, text_tokens, used)
+            for part_tokens in required
+        ):
+            return 100.0
+        return 0.0
+
     score = 0.0
-    for variant, weight in variants:
+    for variant in (
+        " ".join(parts),
+        f"{student.first_name} {student.middle_name} {student.last_name}",
+        f"{student.last_name} {student.first_name}",
+        f"{student.first_name} {student.last_name}",
+    ):
         compact_variant = _compact(variant)
         if not compact_variant:
             continue
         score = max(
             score,
-            float(fuzz.partial_ratio(compact_variant, text_compact)) * weight,
+            float(fuzz.partial_ratio(compact_variant, text_compact)),
         )
     return score
 
@@ -250,16 +356,46 @@ def match_student(
     best_score = 0.0
 
     for student in students:
-        score = _student_score(text_compact, student)
+        score = _student_score(text_compact, student, text)
         if group and student.group_name.casefold() == group.casefold():
-            score = min(100.0, score + 4.0)
+            score = score + 4.0
         if score > best_score:
             best_score = score
             best = student
 
     if best is None or best_score < NAME_THRESHOLD:
         return None, round(best_score / 100.0, 3)
-    return best, round(best_score / 100.0, 3)
+    return best, min(1.0, round(best_score / 100.0, 3))
+
+
+def _validated_student(
+    text: str,
+    students: list[Student],
+    group: str | None,
+) -> tuple[Student | None, float]:
+    student, confidence = match_student(text, students, group)
+    if student is None:
+        return None, confidence
+
+    if group is None:
+        return student, min(confidence, 0.49)
+
+    if student.group_name.casefold() != group.casefold():
+        return student, min(confidence, 0.49)
+
+    return student, confidence
+
+
+def _name_issues(student: Student, group: str | None) -> list[str]:
+    issues: list[str] = []
+    if group is None:
+        issues.append("Не удалось распознать учебную группу.")
+    elif student.group_name.casefold() != group.casefold():
+        issues.append(
+            "Указанная учебная группа не совпадает с группой студента "
+            f"({student.group_name})."
+        )
+    return issues
 
 
 def identify(session: Session, text: str) -> IdentityOutcome:
@@ -280,7 +416,7 @@ def identify(session: Session, text: str) -> IdentityOutcome:
     group = extract_group(text, groups)
 
     students = list(session.scalars(select(Student)))
-    student, confidence = match_student(text, students, group)
+    student, confidence = _validated_student(text, students, group)
 
     lab_number = extract_lab_number(text)
     lab = None
@@ -289,7 +425,20 @@ def identify(session: Session, text: str) -> IdentityOutcome:
 
     issues: list[str] = []
     if student is None:
-        issues.append("Студент не найден в списке по ФИО и группе.")
+        if group is None:
+            issues.append(
+                "Студент не найден в списке по ФИО: назовите полностью фамилию, "
+                "имя, отчество и учебную группу."
+            )
+            issues.append("Не удалось распознать учебную группу.")
+        else:
+            issues.append(
+                "Студент не найден в списке по ФИО и группе. "
+                "Назовите полностью фамилию, имя, отчество и учебную группу."
+            )
+    else:
+        issues.extend(_name_issues(student, group))
+
     if lab_number is None:
         issues.append("Не удалось распознать номер лабораторной работы.")
     elif lab is None:
@@ -298,7 +447,13 @@ def identify(session: Session, text: str) -> IdentityOutcome:
     if lab is not None:
         issues.extend(lab_material_issues(session, lab))
 
-    ready = student is not None and lab is not None and not issues
+    ready = (
+        student is not None
+        and group is not None
+        and student.group_name.casefold() == group.casefold()
+        and lab is not None
+        and not issues
+    )
 
     return IdentityOutcome(
         text=text,

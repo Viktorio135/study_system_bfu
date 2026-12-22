@@ -32,7 +32,7 @@ from app.providers.llm import (
     create_llm_provider,
 )
 from app.schemas.defense import AnswerAnalysis
-from app.services import audio_store, protocol, rag
+from app.services import answer_prefetch, audio_store, protocol, rag
 from app.services.audio_store import AnswerAudio
 from app.services.grading import compute_final_grade, question_score, score_to_grade
 from app.services.prompts import load_prompt
@@ -56,6 +56,8 @@ class DefensePrompt:
     text: str
     followup_number: int
     max_followups: int
+    assistant_stem_cluster: str | None = None
+    assistant_audio_url: str | None = None
 
 
 @dataclass
@@ -92,21 +94,48 @@ def _chunk_count(session: Session, lab_id: int) -> int:
 
 def _select_questions(
     session: Session,
+    settings: Settings,
     student_id: int,
     lab: Lab,
 ) -> list[Question]:
-    questions = list(
-        session.scalars(
-            select(Question)
-            .where(
-                Question.lab_id == lab.id,
-                Question.kind == QuestionKind.main,
-                Question.is_active.is_(True),
+    def load_questions() -> list[Question]:
+        return list(
+            session.scalars(
+                select(Question)
+                .where(
+                    Question.lab_id == lab.id,
+                    Question.kind == QuestionKind.main,
+                    Question.is_active.is_(True),
+                )
+                .order_by(Question.position.is_(None), Question.position, Question.id)
             )
-            .order_by(Question.position.is_(None), Question.position, Question.id)
         )
-    )
+
+    questions = load_questions()
+    generation_error: str | None = None
+
+    if not questions or len(questions) < lab.main_questions_count:
+        if _chunk_count(session, lab.id) > 0:
+            from app.services.preprocessing import (
+                PreprocessError,
+                preprocess_lab,
+            )
+
+            try:
+                outcome = preprocess_lab(session, settings, lab)
+            except PreprocessError as exc:
+                generation_error = str(exc)
+                logger.warning("Автогенерация вопросов не удалась: %s", exc)
+            else:
+                if outcome.generated:
+                    questions = load_questions()
+
     if not questions:
+        if generation_error:
+            raise DefenseError(
+                "Не удалось автоматически сформировать вопросы: "
+                f"{generation_error}"
+            )
         raise DefenseError("Для лабораторной не подготовлены вопросы.")
 
     used_ids = set(
@@ -159,6 +188,7 @@ def _build_prompt(
     stage = "followup" if pending.is_followup else "question"
     followup_number = int(state.get("followups_asked", 0)) if pending.is_followup else 0
 
+    cluster = state.get("assistant_stem_cluster")
     return DefensePrompt(
         attempt_id=attempt.id,
         attempt_number=attempt.attempt_number,
@@ -168,6 +198,12 @@ def _build_prompt(
         text=pending.question_text,
         followup_number=followup_number,
         max_followups=attempt.lab.max_followups,
+        assistant_stem_cluster=cluster,
+        assistant_audio_url=(
+            f"/api/defense/{attempt.id}/assistant-audio/{cluster}"
+            if cluster
+            else None
+        ),
     )
 
 
@@ -217,18 +253,65 @@ def _build_state(session: Session, attempt: Attempt) -> DefenseState:
     )
 
 
+def _persist_assistant_speech(
+    settings: Settings,
+    attempt: Attempt,
+    cluster: str,
+    text: str,
+) -> str | None:
+    from app.providers.tts import TTSError, synthesize_speech
+
+    try:
+        wav_bytes = synthesize_speech(text, settings)
+    except TTSError as exc:
+        logger.warning("Не удалось синтезировать реплику ассистента: %s", exc)
+        return None
+
+    if not wav_bytes:
+        return None
+    try:
+        audio_store.save_attempt_stem_audio(
+            settings,
+            attempt.id,
+            cluster,
+            wav_bytes,
+        )
+    except Exception:
+        logger.exception("Не удалось сохранить реплику ассистента")
+        return None
+    return wav_bytes
+
+
+def _new_answer(
+    attempt: Attempt,
+    question_text: str,
+    *,
+    question_id: int | None,
+    parent_answer_id: int | None = None,
+) -> Answer:
+    return Answer(
+        attempt_id=attempt.id,
+        question_id=question_id,
+        parent_answer_id=parent_answer_id,
+        question_text=question_text,
+        is_followup=parent_answer_id is not None,
+        asked_at=utcnow(),
+    )
+
+
 def start_attempt(
     session: Session,
     settings: Settings,
     student: Student,
     lab: Lab,
+    intro_audio: AnswerAudio | None = None,
 ) -> DefenseState:
     if _chunk_count(session, lab.id) == 0:
         raise DefenseError(
             "К лабораторной не привязаны обработанные методички."
         )
 
-    questions = _select_questions(session, student.id, lab)
+    questions = _select_questions(session, settings, student.id, lab)
 
     attempt = Attempt(
         student_id=student.id,
@@ -240,6 +323,12 @@ def start_attempt(
     session.add(attempt)
     session.flush()
 
+    if intro_audio is not None:
+        try:
+            audio_store.save_attempt_start_audio(settings, attempt.id, intro_audio)
+        except Exception:
+            logger.exception("Не удалось сохранить аудио вступления попытки %s", attempt.id)
+
     state = {
         "question_ids": [question.id for question in questions],
         "current_index": 0,
@@ -249,25 +338,46 @@ def start_attempt(
     }
 
     first_question = questions[0]
-    pending = Answer(
-        attempt_id=attempt.id,
+    pending = _new_answer(
+        attempt,
+        first_question.text,
         question_id=first_question.id,
-        question_text=first_question.text,
-        is_followup=False,
-        asked_at=utcnow(),
     )
     session.add(pending)
     session.flush()
 
     state["pending_answer_id"] = pending.id
+    state["assistant_stem_cluster"] = str(pending.id)
     _save_state(attempt, state)
+    _persist_assistant_speech(
+        settings,
+        attempt,
+        str(pending.id),
+        pending.question_text,
+    )
     session.commit()
+    try:
+        answer_prefetch.submit(session, settings, attempt, pending.id)
+    except Exception:
+        logger.exception("Не удалось запустить предварительный поиск для вопроса")
 
     return _build_state(session, attempt)
 
 
 def get_state(session: Session, attempt: Attempt) -> DefenseState:
     return _build_state(session, attempt)
+
+
+def _fallback_rag_context(session: Session, lab_id: int) -> str:
+    chunks = session.scalars(
+        select(ManualChunk)
+        .join(Manual, ManualChunk.manual_id == Manual.id)
+        .join(lab_manuals, lab_manuals.c.manual_id == Manual.id)
+        .where(lab_manuals.c.lab_id == lab_id)
+        .order_by(ManualChunk.manual_id, ManualChunk.chunk_index)
+        .limit(5)
+    )
+    return "\n\n".join(chunk.text for chunk in chunks)
 
 
 def _rag_context(
@@ -283,15 +393,7 @@ def _rag_context(
     except (rag.RagError, EmbeddingError):
         pass
 
-    chunks = session.scalars(
-        select(ManualChunk)
-        .join(Manual, ManualChunk.manual_id == Manual.id)
-        .join(lab_manuals, lab_manuals.c.manual_id == Manual.id)
-        .where(lab_manuals.c.lab_id == lab_id)
-        .order_by(ManualChunk.manual_id, ManualChunk.chunk_index)
-        .limit(5)
-    )
-    return "\n\n".join(chunk.text for chunk in chunks)
+    return _fallback_rag_context(session, lab_id)
 
 
 def _user_prompt(
@@ -348,12 +450,21 @@ def _analyze(
     question_text = main_answer.question_text
     reference = question.reference_answer if question else None
     criteria = question.criteria if question else None
-    context = _rag_context(
+    prefetched = answer_prefetch.take(
         session,
         settings,
-        attempt.lab_id,
-        f"{question_text} {answer.recognized_text or ''}",
+        attempt,
+        answer.id,
     )
+    if prefetched:
+        context = prefetched
+    else:
+        context = _rag_context(
+            session,
+            settings,
+            attempt.lab_id,
+            f"{question_text} {answer.recognized_text or ''}",
+        )
 
     request = LLMRequest(
         system=load_prompt(settings, "analyze_answer"),
@@ -468,6 +579,12 @@ def submit_answer(
         except Exception:
             logger.exception("Не удалось сохранить аудио ответа %s", pending.id)
 
+    if pending.is_followup:
+        stem_cluster = str(pending.parent_answer_id or pending.id)
+    else:
+        stem_cluster = str(pending.id)
+    state["assistant_stem_cluster"] = stem_cluster
+
     analysis = _analyze(session, settings, attempt, pending)
     pending.analysis = analysis.model_dump()
     pending.intermediate_grade = score_to_grade(analysis.score)
@@ -516,8 +633,19 @@ def submit_answer(
         session.flush()
 
         state["pending_answer_id"] = followup.id
+        state["assistant_stem_cluster"] = str(followup.id)
         _save_state(attempt, state)
+        _persist_assistant_speech(
+            settings,
+            attempt,
+            str(followup.id),
+            followup.question_text,
+        )
         session.commit()
+        try:
+            answer_prefetch.submit(session, settings, attempt, followup.id)
+        except Exception:
+            logger.exception("Не удалось запустить предварительный поиск для уточнения")
         return _build_state(session, attempt)
 
     state["current_index"] = int(state.get("current_index", 0)) + 1
@@ -547,8 +675,19 @@ def submit_answer(
     session.flush()
 
     state["pending_answer_id"] = next_answer.id
+    state["assistant_stem_cluster"] = str(next_answer.id)
     _save_state(attempt, state)
+    _persist_assistant_speech(
+        settings,
+        attempt,
+        str(next_answer.id),
+        next_answer.question_text,
+    )
     session.commit()
+    try:
+        answer_prefetch.submit(session, settings, attempt, next_answer.id)
+    except Exception:
+        logger.exception("Не удалось запустить предварительный поиск для вопроса")
     return _build_state(session, attempt)
 
 

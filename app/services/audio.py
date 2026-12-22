@@ -17,6 +17,8 @@ SUPPORTED_AUDIO_SUFFIXES = {
     ".mp4",
     ".aac",
     ".flac",
+    ".aif",
+    ".aiff",
 }
 
 

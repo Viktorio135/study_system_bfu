@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import subprocess
 import wave
@@ -67,7 +68,60 @@ def _is_stale(path: Path, attempt: Attempt) -> bool:
         modified = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     except OSError:
         return False
-    return modified < _attempt_started_at(attempt)
+    return (modified - _attempt_started_at(attempt)).total_seconds() < -1.0
+
+
+def _attempt_started_timestamp(attempt: Attempt) -> float:
+    return _attempt_started_at(attempt).timestamp() - 1.0
+
+
+def save_attempt_start_audio(
+    settings: Settings,
+    attempt_id: int,
+    audio: AnswerAudio,
+) -> str:
+    suffix = audio.suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES:
+        suffix = ".webm"
+
+    folder = attempt_audio_dir(settings, attempt_id)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    original = folder / f"intro{suffix}"
+    original.write_bytes(audio.content)
+
+    wav_target = folder / "intro.wav"
+    if audio.wav_bytes:
+        wav_target.write_bytes(audio.wav_bytes)
+    elif suffix == ".wav":
+        wav_target.write_bytes(audio.content)
+    else:
+        try:
+            wav_target.write_bytes(
+                convert_to_wav(audio.content, suffix, settings.ffmpeg_binary)
+            )
+        except AudioProcessingError:
+            logger.warning("Не удалось сохранить WAV вступления попытки %s", attempt_id)
+
+    return _relative(original, settings)
+
+
+def attempt_stem_path(settings: Settings, attempt_id: int, cluster: str) -> Path:
+    safe_cluster = re.sub(r"[^0-9A-Za-z_-]", "", cluster)[:50] or "assistant"
+    return attempt_audio_dir(settings, attempt_id) / f"assistant_{safe_cluster}.wav"
+
+
+def save_attempt_stem_audio(
+    settings: Settings,
+    attempt_id: int,
+    cluster: str,
+    wav_bytes: bytes,
+) -> Path:
+    folder = attempt_audio_dir(settings, attempt_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = attempt_stem_path(settings, attempt_id, cluster)
+    target.write_bytes(wav_bytes)
+    return target
 
 
 def save_answer_audio(
@@ -108,6 +162,47 @@ def _answer_wav_path(settings: Settings, answer: Answer) -> Path | None:
         return None
     wav_path = original.with_suffix(".wav")
     return wav_path if wav_path.exists() else None
+
+
+def _attempt_clip_paths(
+    session: Session,
+    settings: Settings,
+    attempt: Attempt,
+) -> list[Path]:
+    answers = list(
+        session.scalars(
+            select(Answer)
+            .where(Answer.attempt_id == attempt.id)
+            .order_by(Answer.id)
+        )
+    )
+    clips: list[Path] = []
+    started_at = _attempt_started_timestamp(attempt)
+
+    folder = attempt_audio_dir(settings, attempt.id)
+    intro = folder / "intro.wav"
+    if intro.exists():
+        try:
+            if intro.stat().st_mtime >= started_at:
+                clips.append(intro)
+        except OSError:
+            pass
+
+    for answer in answers:
+        clip = _answer_wav_path(settings, answer)
+
+        stem = folder / f"assistant_{answer.id}.wav"
+        if stem.exists():
+            try:
+                if stem.stat().st_mtime >= started_at:
+                    clips.append(stem)
+            except OSError:
+                pass
+
+        if clip is not None:
+            clips.append(clip)
+
+    return clips
 
 
 def _concat_wavs(paths: list[Path], target: Path) -> None:
@@ -210,18 +305,23 @@ def combine_attempt_audio(
     elif full_webm.exists() and _is_stale(full_webm, attempt):
         full_webm.unlink(missing_ok=True)
 
-    answers = list(
-        session.scalars(
-            select(Answer)
-            .where(Answer.attempt_id == attempt.id)
-            .order_by(Answer.id)
-        )
-    )
-    wav_paths = [
-        path
-        for path in (_answer_wav_path(settings, answer) for answer in answers)
-        if path is not None
-    ]
+    started_at = _attempt_started_timestamp(attempt)
+    for candidate in folder.glob("assistant_*.wav"):
+        try:
+            if candidate.stat().st_mtime < started_at:
+                candidate.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    intro = folder / "intro.wav"
+    if intro.exists():
+        try:
+            if intro.stat().st_mtime < started_at:
+                intro.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    wav_paths = _attempt_clip_paths(session, settings, attempt)
 
     if not wav_paths:
         if full_wav.exists():

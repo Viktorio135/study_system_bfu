@@ -210,6 +210,7 @@ def apply_correction(
     }
     attempt.state = state
 
+    attempt.updated_at = utcnow()
     session.commit()
     session.refresh(attempt)
     return attempt

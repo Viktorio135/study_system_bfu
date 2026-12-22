@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
@@ -122,17 +123,38 @@ class FasterWhisperASR:
         return text
 
 
-def create_asr_provider(settings: Settings) -> ASRProvider:
-    provider = settings.asr_provider.strip().lower()
-
+@lru_cache(maxsize=4)
+def _cached_asr_provider(
+    provider: str,
+    model: str,
+    device: str,
+    compute_type: str,
+    language: str,
+    mock_text: str,
+) -> ASRProvider:
     if provider == "mock":
-        return MockASR(settings.asr_mock_text)
+        return MockASR(mock_text)
     if provider in {"faster_whisper", "faster-whisper", "whisper"}:
         return FasterWhisperASR(
-            settings.asr_model,
-            device=settings.asr_device,
-            compute_type=settings.asr_compute_type,
-            language=settings.asr_language,
+            model,
+            device=device,
+            compute_type=compute_type,
+            language=language,
         )
+    raise ASRError(f"Неизвестный провайдер ASR: {provider}")
 
+
+def create_asr_provider(settings: Settings) -> ASRProvider:
+    provider = settings.asr_provider.strip().lower()
+    if provider == "mock":
+        return _cached_asr_provider("mock", "", "", "", "", settings.asr_mock_text)
+    if provider in {"faster_whisper", "faster-whisper", "whisper"}:
+        return _cached_asr_provider(
+            provider,
+            settings.asr_model,
+            settings.asr_device,
+            settings.asr_compute_type,
+            settings.asr_language,
+            "",
+        )
     raise ASRError(f"Неизвестный провайдер ASR: {settings.asr_provider}")

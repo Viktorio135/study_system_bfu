@@ -56,6 +56,8 @@ def make_wav(seconds: float = 0.2, rate: int = 16_000) -> bytes:
         ("работа номер девять", 9),
         ("лабораторная работа номер одиннадцать", 11),
         ("лабораторная работа номер раз", 1),
+        ("лабораторная работа номер 123", 123),
+        ("лаба 123", 123),
     ],
 )
 def test_extract_lab_number_phrases(phrase: str, expected: int):
@@ -89,10 +91,8 @@ def test_extract_group_phrases(phrase: str):
         "Иван Иванович Иванов",
         "Иванов Иван Иваныч",
         "Иваноф Иван Иванович",
-        "Иванов Иван",
         "ИВАНОВ ИВАН ИВАНОВИЧ",
         "студент Иванов Иван Иванович группа ИУ7-11Б",
-        "Иванов И. И.",
         "Иванов Иван Иванович лабораторная работа номер 1",
     ],
 )
@@ -101,6 +101,26 @@ def test_match_student_name_phrases(phrase: str):
 
     assert student is STUDENT
     assert confidence >= 0.8
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Иванов",
+        "Иванов Иван",
+        "Иванов И. И.",
+    ],
+)
+def test_match_student_rejects_incomplete_name(phrase: str):
+    student, _ = match_student(phrase, STUDENTS)
+    assert student is None
+
+
+def test_extract_group_does_not_truncate_digits():
+    assert extract_group("группа 123", ["12", "123"]) == "123"
+    assert extract_group("группа 123", ["12"]) is None
+    assert extract_group("группа 12", ["12", "123"]) == "12"
+    assert extract_group("группа 1234", ["123"]) is None
 
 
 def test_match_student_rejects_unknown_name():
@@ -250,14 +270,56 @@ def test_identity_requires_manual(client: TestClient):
     assert any("методички" in issue for issue in body["issues"])
 
 
-def test_identity_requires_questions(client: TestClient):
+def test_identity_allows_auto_questions(client: TestClient):
     _create_setup(client, with_question=False)
 
     response = client.post("/api/identity/parse", json={"text": IDENTITY_PHRASE})
     body = response.json()
 
+    assert body["ready"] is True
+    assert body["issues"] == []
+
+
+def test_identity_requires_full_name(client: TestClient):
+    _create_setup(client)
+
+    response = client.post(
+        "/api/identity/parse",
+        json={"text": "Иванов, группа ИУ7-11Б, лабораторная работа 1"},
+    )
+    body = response.json()
+
     assert body["ready"] is False
-    assert any("вопросы" in issue for issue in body["issues"])
+    assert body["matched"] is False
+    assert any("ФИО" in issue for issue in body["issues"])
+
+
+def test_identity_requires_group_matching_student(client: TestClient):
+    _create_setup(client)
+    client.post(
+        "/api/students",
+        json={
+            "last_name": "Петров",
+            "first_name": "Пётр",
+            "middle_name": "Петрович",
+            "group_name": "ИУ7-12Б",
+        },
+    )
+
+    response = client.post(
+        "/api/identity/parse",
+        json={
+            "text": (
+                "Иванов Иван Иванович, группа ИУ7-12Б, "
+                "лабораторная работа номер 1"
+            )
+        },
+    )
+    body = response.json()
+
+    assert body["ready"] is False
+    assert body["matched"] is True
+    assert any("группа" in issue.lower() for issue in body["issues"])
 
 
 def test_identity_empty_text_validation(client: TestClient):

@@ -42,6 +42,10 @@ class AnswerAnalysis(BaseModel):
 class DefenseStartRequest(BaseModel):
     student_id: int = Field(ge=1)
     lab_id: int = Field(ge=1)
+    group_name: str | None = Field(default=None, max_length=100)
+    intro_audio_base64: str | None = Field(default=None, max_length=4_000_000)
+    intro_audio_suffix: str = Field(default=".webm", max_length=10)
+    intro_audio_wav_base64: str | None = Field(default=None, max_length=4_000_000)
 
 
 class DefenseAnswerRequest(BaseModel):
@@ -67,6 +71,8 @@ class DefensePromptOut(BaseModel):
     text: str
     followup_number: int
     max_followups: int
+    assistant_stem_cluster: str | None = None
+    assistant_audio_url: str | None = None
 
 
 class DefenseStateOut(BaseModel):

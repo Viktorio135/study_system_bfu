@@ -70,7 +70,11 @@ def _completed_attempt(client: TestClient) -> dict:
     student, lab = _setup(client)
     response = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
     )
     attempt_id = response.json()["attempt_id"]
 
@@ -148,7 +152,11 @@ def test_audio_saved_combined_and_served(
     student, lab = _setup(client)
     started = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
     ).json()
     attempt_id = started["attempt_id"]
 
@@ -209,6 +217,12 @@ def test_manual_grade_correction(client: TestClient):
     assert body["manual_correction"]["new_grade"] == 3
     assert body["manual_correction"]["previous_grade"] == 5
 
+    protocol = client.get(f"/api/attempts/{attempt['id']}/protocol?format=txt")
+    assert protocol.status_code == 200
+    assert "Итоговая оценка: 3" in protocol.text
+    assert "Оценка изменена вручную" in protocol.text
+    assert "Пересмотрено преподавателем" in protocol.text
+
     listed = client.get("/api/attempts").json()["items"][0]
     assert listed["final_grade"] == 3
     assert listed["manually_corrected"] is True
@@ -231,6 +245,7 @@ def test_correction_validation_and_conflicts(client: TestClient):
         json={
             "student_id": attempt["student_id"],
             "lab_id": attempt["lab_id"],
+            "group_name": "ИУ7-11Б",
         },
     ).json()
 
@@ -250,7 +265,11 @@ def test_fallback_marks_attempt_for_review(
     student, lab = _setup(client)
     started = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
     ).json()
 
     attempt = session.get(Attempt, started["attempt_id"])

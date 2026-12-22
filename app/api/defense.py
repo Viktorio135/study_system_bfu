@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 from dataclasses import asdict
 from pathlib import Path
 
@@ -7,10 +9,12 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
+    Form,
     HTTPException,
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import runtime_settings
@@ -24,8 +28,8 @@ from app.schemas.defense import (
     DefenseStartRequest,
     DefenseStateOut,
 )
-from app.services import defense
-from app.services.audio import MAX_AUDIO_SIZE, AudioProcessingError
+from app.services import audio_store, defense
+from app.services.audio import MAX_AUDIO_SIZE, AudioProcessingError, convert_to_wav
 from app.services.audio_store import AnswerAudio
 from app.services.transcription import transcribe_bytes
 
@@ -66,12 +70,57 @@ def start_defense(
     if student is None:
         raise HTTPException(status_code=404, detail="Студент не найден")
 
+    if not payload.group_name or not payload.group_name.strip():
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Не подтверждена учебная группа студента. "
+                "Пройдите идентификацию заново."
+            ),
+        )
+    if student.group_name.casefold() != payload.group_name.strip().casefold():
+        raise HTTPException(
+            status_code=409,
+            detail="Учебная группа не совпадает с данными студента.",
+        )
+
     lab = db.get(Lab, payload.lab_id)
     if lab is None:
         raise HTTPException(status_code=404, detail="Лабораторная работа не найдена")
 
+    intro_audio = None
+    if payload.intro_audio_base64:
+        try:
+            content = base64.b64decode(payload.intro_audio_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="Некорректные данные аудио вступления"
+            ) from exc
+        wav_bytes = b""
+        if payload.intro_audio_wav_base64:
+            try:
+                wav_bytes = base64.b64decode(
+                    payload.intro_audio_wav_base64,
+                    validate=True,
+                )
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(
+                    status_code=400, detail="Некорректные данные WAV вступления"
+                ) from exc
+        intro_audio = AnswerAudio(
+            content=content,
+            suffix=payload.intro_audio_suffix or ".webm",
+            wav_bytes=wav_bytes,
+        )
+
     try:
-        state = defense.start_attempt(db, settings, student, lab)
+        state = defense.start_attempt(
+            db,
+            settings,
+            student,
+            lab,
+            intro_audio=intro_audio,
+        )
     except defense.DefenseError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -144,6 +193,70 @@ async def submit_audio_answer(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     return _to_out(state)
+
+
+@router.get("/{attempt_id}/assistant-audio/{cluster}")
+def get_assistant_audio(
+    attempt_id: int,
+    cluster: str,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(runtime_settings),
+):
+    attempt = _get_attempt(db, attempt_id)
+    path = audio_store.attempt_stem_path(settings, attempt.id, cluster)
+    if not path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Аудио реплики ассистента недоступно.",
+        )
+    return FileResponse(
+        path,
+        media_type="audio/wav",
+        filename=path.name,
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@router.post("/{attempt_id}/assistant-audio", status_code=status.HTTP_204_NO_CONTENT)
+async def upload_assistant_audio(
+    attempt_id: int,
+    file: UploadFile = File(...),
+    cluster: str = Form(default=""),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(runtime_settings),
+):
+    attempt = _get_attempt(db, attempt_id)
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Не указано имя файла")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Аудиофайл пуст")
+    if len(content) > MAX_AUDIO_SIZE:
+        raise HTTPException(status_code=413, detail="Аудиофайл больше 25 МБ")
+
+    suffix = Path(file.filename).suffix.lower() or ".webm"
+    try:
+        wav_bytes = convert_to_wav(content, suffix, settings.ffmpeg_binary)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Не удалось обработать реплику ассистента: {exc}",
+        ) from exc
+
+    try:
+        audio_store.save_attempt_stem_audio(
+            settings,
+            attempt.id,
+            cluster or "assistant",
+            wav_bytes,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Не удалось сохранить реплику ассистента: {exc}",
+        ) from exc
+
+    return None
 
 
 @router.post(

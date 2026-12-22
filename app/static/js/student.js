@@ -4,6 +4,10 @@
   const recorder = new window.AudioRecorder();
   let lastResult = null;
   let defenseState = null;
+  let attemptRecording = null;
+  let identificationBlob = null;
+  let recordingClips = [];
+  let recordingAnswerIndex = 0;
 
   const screens = {
     welcome: document.getElementById("screen-welcome"),
@@ -114,6 +118,21 @@
     return ".webm";
   }
 
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () {
+        const result = String(reader.result || "");
+        const comma = result.indexOf(",");
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = function () {
+        reject(new Error("Не удалось прочитать аудио"));
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+
   function speak(text) {
     if (!window.speechSynthesis || !text) {
       return;
@@ -175,6 +194,15 @@
 
     const body = new FormData();
     body.append("file", blob, "identification" + audioExtension(blob.type));
+    identificationBlob = blob;
+    recordingClips = [
+      {
+        blob: blob,
+        suffix: audioExtension(blob.type),
+        cluster: "intro",
+      },
+    ];
+    recordingAnswerIndex = 0;
 
     try {
       const response = await fetch("/api/identity/recognize", {
@@ -262,7 +290,51 @@
     els.answerManualText.value = "";
   }
 
-  function renderDefense(state) {
+  function playAudioUrl(url) {
+    return new Promise(function (resolve) {
+      if (!url) {
+        resolve(false);
+        return;
+      }
+      const audio = new Audio(url);
+      let done = false;
+      const finish = function (ok) {
+        if (done) {
+          return;
+        }
+        done = true;
+        resolve(ok);
+      };
+      audio.onended = function () {
+        finish(true);
+      };
+      audio.onerror = function () {
+        finish(false);
+      };
+      const promise = audio.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(function () {
+          finish(false);
+        });
+      }
+      window.setTimeout(function () {
+        finish(false);
+      }, 120000);
+    });
+  }
+
+  async function speakAndCapture(text, url) {
+    if (url) {
+      const played = await playAudioUrl(url);
+      if (played) {
+        return null;
+      }
+    }
+    speak(text);
+    return null;
+  }
+
+  async function renderDefense(state) {
     defenseState = state;
 
     if (state.finished) {
@@ -289,7 +361,9 @@
 
     resetDefenseUi();
     showScreen("defense");
-    speak(prompt.text);
+    els.answerToggle.disabled = true;
+    await speakAndCapture(prompt.text, prompt.assistant_audio_url);
+    els.answerToggle.disabled = false;
   }
 
   async function startDefense() {
@@ -301,13 +375,23 @@
     els.resultError.hidden = true;
 
     try {
+      const payload = {
+        student_id: lastResult.student.id,
+        lab_id: lastResult.lab.id,
+        group_name: lastResult.group || lastResult.student.group_name,
+      };
+      const intro = recordingClips.find(function (clip) {
+        return clip.cluster === "intro";
+      });
+      if (intro && intro.blob) {
+        payload.intro_audio_base64 = await blobToBase64(intro.blob);
+        payload.intro_audio_suffix = intro.suffix;
+      }
+
       const response = await fetch("/api/defense/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          student_id: lastResult.student.id,
-          lab_id: lastResult.lab.id,
-        }),
+        body: JSON.stringify(payload),
       });
       const state = await parseResponse(response);
       renderDefense(state);
@@ -350,6 +434,19 @@
 
     const body = new FormData();
     body.append("file", blob, "answer" + audioExtension(blob.type));
+    const cluster = defenseState.prompt
+      ? defenseState.prompt.assistant_stem_cluster ||
+        defenseState.prompt.stage ||
+        "answer"
+      : "answer";
+    recordingClips.push({
+      blob: blob,
+      suffix: audioExtension(blob.type),
+      cluster: cluster,
+    });
+    if (cluster !== "intro") {
+      recordingAnswerIndex += 1;
+    }
 
     try {
       const response = await fetch(
@@ -368,6 +465,9 @@
   function resetToWelcome() {
     lastResult = null;
     defenseState = null;
+    identificationBlob = null;
+    recordingClips = [];
+    recordingAnswerIndex = 0;
     recorder.cancel();
     window.speechSynthesis && window.speechSynthesis.cancel();
     els.consent.checked = false;
@@ -424,6 +524,8 @@
       return;
     }
 
+    recordingClips = [];
+    identificationBlob = null;
     els.manualSubmit.disabled = true;
     showRecordOk("Проверяю данные…");
 
@@ -442,9 +544,12 @@
     }
   });
 
-  els.speakQuestion.addEventListener("click", function () {
+  els.speakQuestion.addEventListener("click", async function () {
     if (defenseState && defenseState.prompt) {
-      speak(defenseState.prompt.text);
+      await speakAndCapture(
+        defenseState.prompt.text,
+        defenseState.prompt.assistant_audio_url
+      );
     }
   });
 

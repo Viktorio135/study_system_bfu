@@ -32,8 +32,6 @@ def lab_readiness(session: Session, lab: Lab) -> tuple[int, int, list[str]]:
     issues: list[str] = []
     if chunk_count == 0:
         issues.append("К лабораторной не привязаны обработанные методички.")
-    if question_count == 0:
-        issues.append("Для лабораторной не подготовлены вопросы.")
     return chunk_count, question_count, issues
 
 

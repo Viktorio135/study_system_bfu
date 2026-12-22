@@ -60,7 +60,11 @@ def test_full_cycle_without_network(client: TestClient, monkeypatch):
 
     started = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
     )
     assert started.status_code == 200
     attempt_id = started.json()["attempt_id"]

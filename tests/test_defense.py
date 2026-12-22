@@ -113,7 +113,11 @@ def _add_questions(client: TestClient, lab_id: int, count: int) -> None:
 def _start(client: TestClient, student: dict, lab: dict) -> dict:
     response = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": student.get("group_name", "ИУ7-11Б"),
+        },
     )
     assert response.status_code == 200
     return response.json()
@@ -200,15 +204,41 @@ def test_audio_answer_uses_asr(client: TestClient):
     assert body["prompt"]["stage"] == "followup"
 
 
-def test_start_requires_enough_questions(client: TestClient):
+def test_start_generates_missing_questions(client: TestClient):
     student, lab = _setup(client, count=3)
 
     response = client.post(
         "/api/defense/start",
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_questions"] == 3
+    assert body["finished"] is False
+
+
+def test_start_requires_confirmed_group(client: TestClient):
+    student, lab = _setup(client)
+
+    missing = client.post(
+        "/api/defense/start",
         json={"student_id": student["id"], "lab_id": lab["id"]},
     )
-    assert response.status_code == 409
-    assert "Недостаточно вопросов" in response.json()["detail"]
+    assert missing.status_code == 409
+
+    wrong = client.post(
+        "/api/defense/start",
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-12Б",
+        },
+    )
+    assert wrong.status_code == 409
 
 
 def test_start_requires_manual(client: TestClient):
@@ -216,7 +246,11 @@ def test_start_requires_manual(client: TestClient):
 
     response = client.post(
         "/api/defense/start",
-        json={"student_id": student["id"], "lab_id": lab["id"]},
+        json={
+            "student_id": student["id"],
+            "lab_id": lab["id"],
+            "group_name": "ИУ7-11Б",
+        },
     )
     assert response.status_code == 409
     assert "методички" in response.json()["detail"]

@@ -136,11 +136,18 @@ def _embedding_status(settings: Settings) -> dict:
     }
 
 
-def _tts_status() -> dict:
+def _tts_status(settings: Settings) -> dict:
+    from app.providers.tts import tts_available
+
+    detail = (
+        "системный TTS + браузерный fallback"
+        if tts_available(settings)
+        else "браузерный speechSynthesis"
+    )
     return {
         "name": "TTS",
         "available": True,
-        "detail": "браузерный speechSynthesis",
+        "detail": detail,
     }
 
 
@@ -161,7 +168,7 @@ def collect_status(session: Session, settings: Settings) -> dict:
         _asr_status(settings),
         _llm_status(settings),
         _embedding_status(settings),
-        _tts_status(),
+        _tts_status(settings),
         _database_status(session, settings),
     ]
 

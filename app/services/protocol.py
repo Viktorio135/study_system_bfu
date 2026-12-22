@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -49,6 +49,18 @@ def _relative(path: Path, settings: Settings) -> str:
         return str(path.relative_to(settings.base_dir))
     except ValueError:
         return str(path)
+
+
+def _modified_before(path: Path, value: datetime) -> bool:
+    try:
+        modified = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+    except OSError:
+        return False
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    else:
+        value = value.astimezone(UTC)
+    return modified + timedelta(seconds=1) < value
 
 
 def _fmt(value: datetime | None) -> str:
@@ -332,7 +344,25 @@ def ensure_protocol(
     attempt: Attempt,
 ) -> tuple[Path, Path | None]:
     txt_path, pdf_path = protocol_paths(settings, attempt.id)
-    if txt_path.exists() and pdf_path.exists():
+    stale = False
+    if txt_path.exists():
+        stale = _modified_before(txt_path, attempt.updated_at)
+    elif pdf_path.exists():
+        stale = _modified_before(pdf_path, attempt.updated_at)
+
+    if txt_path.exists() and pdf_path.exists() and not stale:
         attempt.protocol_path = _relative(txt_path, settings)
         return txt_path, pdf_path
     return generate_protocol(session, settings, attempt)
+
+
+def reset_protocol(
+    session: Session,
+    settings: Settings,
+    attempt: Attempt,
+) -> None:
+    txt_path, pdf_path = protocol_paths(settings, attempt.id)
+    txt_path.unlink(missing_ok=True)
+    pdf_path.unlink(missing_ok=True)
+    attempt.protocol_path = None
+    generate_protocol(session, settings, attempt)

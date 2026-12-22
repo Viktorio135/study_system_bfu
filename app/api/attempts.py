@@ -172,6 +172,8 @@ def correct_grade(
             payload.final_grade,
             payload.justification,
         )
+        protocol.reset_protocol(db, settings, attempt)
+        db.commit()
     except attempt_service.AttemptError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
