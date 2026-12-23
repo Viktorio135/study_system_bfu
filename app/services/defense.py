@@ -514,6 +514,85 @@ def _analyze(
     return result
 
 
+def _apply_analysis(
+    session: Session,
+    attempt: Attempt,
+    pending: Answer,
+    analysis: AnswerAnalysis,
+) -> None:
+    pending.analysis = analysis.model_dump()
+    pending.intermediate_grade = score_to_grade(analysis.score)
+
+    if analysis.needs_review or analysis.confidence < REVIEW_CONFIDENCE:
+        pending.needs_review = True
+        attempt.needs_review = True
+
+    if pending.is_followup and pending.parent_answer_id:
+        main_answer = session.get(Answer, pending.parent_answer_id)
+        if main_answer is not None:
+            followups = list(
+                session.scalars(
+                    select(Answer).where(
+                        Answer.parent_answer_id == main_answer.id
+                    )
+                )
+            )
+            main_answer.intermediate_grade = score_to_grade(
+                question_score(main_answer, followups)
+            )
+
+
+def _ensure_transcription(
+    session: Session,
+    settings: Settings,
+    answer: Answer,
+) -> None:
+    if answer.recognized_text:
+        return
+    path = audio_store.resolve_audio_path(answer.audio_path, settings)
+    if path is None or not path.exists():
+        return
+
+    from app.services.transcription import transcribe_bytes
+
+    try:
+        transcription = transcribe_bytes(
+            path.read_bytes(),
+            path.suffix.lower(),
+            settings,
+        )
+    except Exception:
+        logger.exception("Не удалось распознать ответ %s", answer.id)
+        return
+    answer.recognized_text = transcription.text
+
+
+def process_answer(
+    session: Session,
+    settings: Settings,
+    attempt_id: int,
+    answer_id: int,
+) -> None:
+    attempt = session.get(Attempt, attempt_id)
+    answer = session.get(Answer, answer_id)
+    if attempt is None or answer is None:
+        return
+    if answer.analysis:
+        return
+
+    _ensure_transcription(session, settings, answer)
+    if not answer.recognized_text:
+        logger.warning("Ответ %s не распознан, анализ пропущен", answer_id)
+        answer.needs_review = True
+        attempt.needs_review = True
+        session.commit()
+        return
+
+    analysis = _analyze(session, settings, attempt, answer)
+    _apply_analysis(session, attempt, answer, analysis)
+    session.commit()
+
+
 def _finish_attempt(
     session: Session,
     settings: Settings,
@@ -545,18 +624,25 @@ def _finish_attempt(
         logger.exception("Не удалось сформировать протокол попытки %s", attempt.id)
 
 
+def async_processing_enabled(settings: Settings) -> bool:
+    return not (
+        settings.asr_provider.strip().lower() == "mock"
+        and settings.llm_provider.strip().lower() == "mock"
+    )
+
+
 def submit_answer(
     session: Session,
     settings: Settings,
     attempt: Attempt,
-    text: str,
+    text: str | None,
     audio: AnswerAudio | None = None,
 ) -> DefenseState:
     if attempt.status != AttemptStatus.in_progress:
         raise DefenseError("Попытка уже завершена.")
 
     text = (text or "").strip()
-    if not text:
+    if not text and audio is None:
         raise DefenseError("Ответ не может быть пустым.")
 
     state = _load_state(attempt)
@@ -565,8 +651,9 @@ def submit_answer(
     if pending is None:
         raise DefenseError("Нет вопроса, ожидающего ответа.")
 
-    pending.recognized_text = text
     pending.timestamp = utcnow()
+    if text:
+        pending.recognized_text = text
 
     if audio is not None:
         try:
@@ -584,28 +671,57 @@ def submit_answer(
     else:
         stem_cluster = str(pending.id)
     state["assistant_stem_cluster"] = stem_cluster
+    pending_id = pending.id
+
+    current_index = int(state.get("current_index", 0))
+    has_next = current_index + 1 < len(state.get("question_ids", []))
+    if async_processing_enabled(settings) and has_next:
+        from app.services import answer_processing
+
+        state["current_index"] = current_index + 1
+        state["followups_asked"] = 0
+        state["stage"] = "question"
+        state["pending_answer_id"] = None
+
+        next_question = session.get(
+            Question, state["question_ids"][state["current_index"]]
+        )
+        if next_question is None:
+            raise DefenseError("Очередной вопрос был удалён. Начните защиту заново.")
+
+        next_answer = Answer(
+            attempt_id=attempt.id,
+            question_id=next_question.id,
+            question_text=next_question.text,
+            is_followup=False,
+            asked_at=utcnow(),
+        )
+        session.add(next_answer)
+        session.flush()
+
+        state["pending_answer_id"] = next_answer.id
+        state["assistant_stem_cluster"] = str(next_answer.id)
+        _save_state(attempt, state)
+        _persist_assistant_speech(
+            settings,
+            attempt,
+            str(next_answer.id),
+            next_answer.question_text,
+        )
+        session.commit()
+        answer_processing.submit(session, settings, attempt, pending_id)
+        try:
+            answer_prefetch.submit(session, settings, attempt, next_answer.id)
+        except Exception:
+            logger.exception("Не удалось запустить предварительный поиск для вопроса")
+        return _build_state(session, attempt)
+
+    _ensure_transcription(session, settings, pending)
+    if not pending.recognized_text:
+        raise DefenseError("Не удалось распознать ответ.")
 
     analysis = _analyze(session, settings, attempt, pending)
-    pending.analysis = analysis.model_dump()
-    pending.intermediate_grade = score_to_grade(analysis.score)
-
-    if analysis.needs_review or analysis.confidence < REVIEW_CONFIDENCE:
-        pending.needs_review = True
-        attempt.needs_review = True
-
-    if pending.is_followup and pending.parent_answer_id:
-        main_answer = session.get(Answer, pending.parent_answer_id)
-        if main_answer is not None:
-            followups = list(
-                session.scalars(
-                    select(Answer).where(
-                        Answer.parent_answer_id == main_answer.id
-                    )
-                )
-            )
-            main_answer.intermediate_grade = score_to_grade(
-                question_score(main_answer, followups)
-            )
+    _apply_analysis(session, attempt, pending, analysis)
 
     followups_asked = int(state.get("followups_asked", 0))
     followup_allowed = (
@@ -616,7 +732,9 @@ def submit_answer(
 
     if followup_allowed:
         main_answer_id = (
-            pending.id if not pending.is_followup else pending.parent_answer_id or pending.id
+            pending.id
+            if not pending.is_followup
+            else pending.parent_answer_id or pending.id
         )
         state["followups_asked"] = followups_asked + 1
         state["stage"] = "followup"
@@ -645,15 +763,23 @@ def submit_answer(
         try:
             answer_prefetch.submit(session, settings, attempt, followup.id)
         except Exception:
-            logger.exception("Не удалось запустить предварительный поиск для уточнения")
+            logger.exception(
+                "Не удалось запустить предварительный поиск для уточнения"
+            )
         return _build_state(session, attempt)
 
-    state["current_index"] = int(state.get("current_index", 0)) + 1
+    state["current_index"] = current_index + 1
     state["followups_asked"] = 0
     state["stage"] = "question"
     state["pending_answer_id"] = None
 
     if state["current_index"] >= len(state.get("question_ids", [])):
+        from app.services import answer_processing
+
+        _save_state(attempt, state)
+        session.commit()
+        answer_processing.wait(settings, attempt.id)
+        session.expire_all()
         _finish_attempt(session, settings, attempt, state)
         session.commit()
         return _build_state(session, attempt)
@@ -707,7 +833,15 @@ def abort_attempt(
     attempt.status = AttemptStatus.failed
     attempt.datetime_end = utcnow()
     attempt.justification = "Попытка прервана студентом."
-    session.flush()
+    session.commit()
+
+    from app.services import answer_processing
+
+    answer_processing.wait(settings, attempt.id)
+    session.expire_all()
+    attempt = session.get(Attempt, attempt.id)
+    if attempt is None:
+        return
 
     try:
         audio_store.combine_attempt_audio(session, settings, attempt)

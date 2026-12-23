@@ -172,21 +172,27 @@ async def submit_audio_answer(
         raise HTTPException(status_code=413, detail="Аудиофайл больше 25 МБ")
 
     suffix = Path(file.filename).suffix.lower()
-    try:
-        transcription = transcribe_bytes(content, suffix, settings)
-    except (AudioProcessingError, ASRError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if defense.async_processing_enabled(settings):
+        text = None
+        wav_bytes = b""
+    else:
+        try:
+            transcription = transcribe_bytes(content, suffix, settings)
+        except (AudioProcessingError, ASRError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        text = transcription.text
+        wav_bytes = transcription.wav_bytes
 
     try:
         state = defense.submit_answer(
             db,
             settings,
             attempt,
-            transcription.text,
+            text,
             audio=AnswerAudio(
                 content=content,
                 suffix=suffix,
-                wav_bytes=transcription.wav_bytes,
+                wav_bytes=wav_bytes,
             ),
         )
     except defense.DefenseError as exc:
